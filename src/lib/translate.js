@@ -74,9 +74,8 @@ export async function createContext(settings, signal, prompts = settingsPrompts(
     model: settings.model,
     temperature: settings.temperature,
     // Только для бюджета текста и счётчика; серверу это значение не отправляется.
-    numCtx: await withRetry(
-      () => loadModelContext(settings.llamaUrl, settings.model, { signal, apiKey: settings.llamaApiKey }), signal,
-    ),
+    // В router mode это ещё и запуск процесса модели. Повтор после сбоя — по команде пользователя.
+    numCtx: await loadModelContext(settings.llamaUrl, settings.model, { signal, apiKey: settings.llamaApiKey }),
     prompts,
     signal,
   };

@@ -4,6 +4,7 @@ export const ErrorCode = Object.freeze({
   LLAMA_DOWN: "LLAMA_DOWN",
   AUTH_REQUIRED: "AUTH_REQUIRED",
   FORBIDDEN_ORIGIN: "FORBIDDEN_ORIGIN",
+  MODEL_LOAD_FAILED: "MODEL_LOAD_FAILED",
   MODEL_NOT_FOUND: "MODEL_NOT_FOUND",
   BAD_RESPONSE: "BAD_RESPONSE",
   ABORTED: "ABORTED",
@@ -121,11 +122,20 @@ export async function listModels(baseUrl, opts = {}) {
   })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+const MODEL_LOAD_TIMEOUT_MS = 5 * 60_000;
+
 // В router mode /props?model=... загружает выбранную модель и ждёт её готовности.
 // У standalone server это свойства единственной модели. Никакой генерации для прогрева.
 export async function getModelProperties(baseUrl, model, opts = {}) {
-  return watched(baseUrl, opts, (signal) => requestJson(baseUrl,
-    `/props?model=${encodeURIComponent(model)}&autoload=true`, { ...opts, signal, timeoutMs: 0 }));
+  try {
+    return await watched(baseUrl, opts, (signal) => requestJson(baseUrl,
+      `/props?model=${encodeURIComponent(model)}&autoload=true`, { ...opts, signal, timeoutMs: MODEL_LOAD_TIMEOUT_MS }));
+  } catch (err) {
+    if (err.code === ErrorCode.BAD_RESPONSE && err.status >= 500) {
+      throw new LlamaError(ErrorCode.MODEL_LOAD_FAILED, `Could not load or check ${model}: ${err.message}`, { status: err.status });
+    }
+    throw err;
+  }
 }
 
 // Выгрузка поддерживается router mode. Standalone server нужно остановить в приложении:

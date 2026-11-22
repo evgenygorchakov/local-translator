@@ -229,6 +229,5 @@ the popup or browser does not unload a model already loaded in the separate serv
 
 While loading a model or waiting for a chat response to begin, the extension checks llama.cpp
 via `/health` every 30 seconds and allows 10 seconds for each check. HTTP 503 while loading
-is treated as a live server. If llama.cpp stops responding, the extension cancels the attempt;
-normal retries still apply. Slow loading can continue while llama.cpp
-responds. Stop cancels the wait immediately.
+is treated as a live server. Each model context check has a five-minute limit. If it fails,
+PageGloss reports the error so you can retry when ready. Stop cancels the wait immediately.

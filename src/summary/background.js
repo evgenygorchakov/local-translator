@@ -222,6 +222,14 @@ function withoutThinking(content) {
   return stripThinking(content).replace(/<think>[\s\S]*$/i, "");
 }
 
+function withJobSlot(job, model, fn) {
+  safePost(job.port, { type: "progress", step: "queue" });
+  return withPrioritySlot({
+    signal: job.controller.signal, model, llamaUrl: job.llamaUrl, llamaApiKey: job.llamaApiKey,
+    onAcquired: () => safePost(job.port, { type: "progress", step: "context" }),
+  }, fn);
+}
+
 // Сначала загружаем модель с настройками llama.cpp и узнаём реальное окно для бюджета текста.
 // Сервер и модель фиксируем на всю операцию, включая промежуточные запросы.
 async function prepareJob(job, model) {
@@ -231,11 +239,8 @@ async function prepareJob(job, model) {
   job.llamaUrl = settings.llamaUrl;
   job.llamaApiKey = settings.llamaApiKey;
   job.queued = 1;
-  safePost(job.port, { type: "progress", step: "context" });
-  const numCtx = await withPrioritySlot(
-    { signal: job.controller.signal, model, llamaUrl: job.llamaUrl, llamaApiKey: job.llamaApiKey },
-    (ctx) => ctx.numCtx,
-  );
+  const numCtx = await withJobSlot(job, model, (ctx) => ctx.numCtx);
+  safePost(job.port, { type: "progress", step: "prepare" });
   safePost(job.port, { type: "context", context: { total: numCtx, usage: null } });
   if (job.dialogue) reportDialogue(job, { total: numCtx, usage: null });
   if (!numCtx) {
@@ -279,13 +284,14 @@ function fitHistory(job, past, max, { stage = "answer", web = false } = {}) {
 // numCtx — окно, под которое уже посчитан бюджет, а не параметр запроса к llama.cpp.
 // onContent, onThinking — см. chat в lib/llama.js. И onContent, и в ответе
 // content — без рассуждения. → { content, thinking, doneReason }
-function ask(job, build, { numCtx, model, onContent, onThinking } = {}) {
-  return withPrioritySlot({ signal: job.controller.signal, model, llamaUrl: job.llamaUrl, llamaApiKey: job.llamaApiKey }, async (ctx) => {
+function ask(job, build, { numCtx, model, onContent, onThinking, progress = { step: "response" } } = {}) {
+  return withJobSlot(job, model, async (ctx) => {
     if (numCtx && (!ctx.numCtx || ctx.numCtx < numCtx)) {
       throw new LlamaError(ErrorCode.BAD_RESPONSE,
         "llama.cpp's context length changed while reading the text. Try again to resize the text and history.");
     }
     if (!job.dialogue) safePost(job.port, { type: "context", context: { total: ctx.numCtx, usage: null } });
+    safePost(job.port, { type: "progress", ...progress });
     const res = await chatWithRetry(build(ctx), ctx, {
       onContent: onContent && ((content) => onContent(withoutThinking(content))),
       onThinking,
@@ -343,13 +349,12 @@ async function notesEntry(key, text, budget, fresh) {
 // не сократила, берём начало: лучше итог без конца, чем бесконечный цикл.
 async function mergeNotes(job, text, { title, lang, kind, budget, numCtx, model }) {
   while (text.length > budget) {
-    safePost(job.port, { type: "progress", step: "merge" });
     const merged = [];
     for (const group of splitText(text, budget)) {
       const { content } = await ask(
         job,
         (ctx) => buildMergeRequest({ text: group, title, lang, kind }, ctx),
-        { numCtx, model },
+        { numCtx, model, progress: { step: "merge" } },
       );
       merged.push(content.trim());
     }
@@ -370,7 +375,6 @@ async function notesOf(job, text, { title, lang, kind, budget, numCtx, model, fr
   const todo = parts.map((_, i) => i).filter((i) => notes[i] === null);
   for (const [k, i] of todo.entries()) {
     job.queued = todo.length - k; // оставшиеся части и итог
-    safePost(job.port, { type: "progress", step: "part", part: i + 1, parts: parts.length });
     const { content } = await ask(
       job,
       (ctx) =>
@@ -378,7 +382,7 @@ async function notesOf(job, text, { title, lang, kind, budget, numCtx, model, fr
           { text: parts[i], title, part: i + 1, parts: parts.length, lang, kind },
           ctx,
         ),
-      { numCtx, model },
+      { numCtx, model, progress: { step: "part", part: i + 1, parts: parts.length } },
     );
     notes[i] = content.trim(); // пусто — в части не нашлось важного, это не ошибка
     saveNotes();
@@ -466,7 +470,6 @@ async function summarize(job, { text, title, kind, length, fresh }) {
   const notesOpts = { title, lang, kind, budget, numCtx, model, fresh };
   const source = fromNotes ? await notesOf(job, used, notesOpts) : used;
   job.queued = 0;
-  if (fromNotes) safePost(job.port, { type: "progress", step: "final" });
   return complete(
     job,
     (ctx) => buildSummaryRequest({ text: source, title, length, lang, kind, fromNotes }, ctx),
@@ -490,7 +493,6 @@ async function search(job, text, { title, kind, question, past, numCtx, model })
   let missed = 0;
   for (const [i, part] of parts.entries()) {
     job.queued = parts.length - i; // оставшиеся части и ответ
-    safePost(job.port, { type: "progress", step: "search", part: i + 1, parts: parts.length });
     const { content, doneReason } = await ask(
       job,
       (ctx) =>
@@ -498,7 +500,7 @@ async function search(job, text, { title, kind, question, past, numCtx, model })
           { text: part, title, part: i + 1, parts: parts.length, question, turns, maxTokens, kind },
           ctx,
         ),
-      { numCtx, model },
+      { numCtx, model, progress: { step: "search", part: i + 1, parts: parts.length } },
     );
     const excerpt = excerptOf(content);
     if (excerpt) found.push({ head: `Part ${i + 1} of ${parts.length}:\n`, excerpt });
@@ -534,7 +536,6 @@ async function answer(job, { text, title, kind, question, summary, history }) {
   }
   const source = found ? found.text : used;
   job.queued = 0;
-  if (fromExcerpts) safePost(job.port, { type: "progress", step: "final" });
   const turns = fitHistory(job, past, historyChars(numCtx) + budget - source.length - question.length);
   const result = await complete(
     job,
@@ -569,7 +570,6 @@ async function converse(job, { text, title, kind, question, summary, history }) 
     : historyChars(numCtx) + budget - source.length - question.length;
   const turns = fitHistory(job, past, historyBudget, { web });
   job.queued = web ? 1 : 0; // поиск между запросами модели тоже должен останавливаться кнопкой Stop
-  if (fromNotes) safePost(job.port, { type: "progress", step: "final" });
   const pageUrl = web ? publicWebUrl(job.port.sender?.url) : null;
   const build = (ctx) => buildChatRequest(
     { text: source, title, question, turns, lang, kind, fromNotes, web, pageUrl }, ctx,

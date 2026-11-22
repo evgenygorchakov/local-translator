@@ -33,6 +33,7 @@ const FATAL_CODES = new Set([
   ErrorCode.AUTH_REQUIRED,
   ErrorCode.FORBIDDEN_ORIGIN,
   ErrorCode.MODEL_NOT_FOUND,
+  ErrorCode.MODEL_LOAD_FAILED,
 ]);
 
 let settingsPromise = getSettings();

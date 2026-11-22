@@ -495,7 +495,10 @@
 
   // длинный текст модель читает по частям — см. summary/background.js
   function progressText({ step, part, parts }) {
+    if (step === "queue") return "Waiting for a free model slot…";
     if (step === "context") return "Loading model and checking context…";
+    if (step === "prepare") return "Preparing the request…";
+    if (step === "response") return "Waiting for the model’s response…";
     if (step === "part") return `${current.words.parts}: ${part} of ${parts}…`;
     if (step === "merge") return "Merging notes from the parts…";
     return "Writing the summary…";
@@ -775,12 +778,11 @@
 
   // длинный текст: поиск ответа по частям, потом ответ — см. summary/background.js
   function searchProgressText({ step, part, parts, detail }) {
-    if (step === "context") return "Loading model and checking context…";
     if (step === "web-search") return `Searching the web: ${String(detail ?? "").slice(0, 160)}…`;
     if (step === "search") return `${current.words.search}: ${part} of ${parts}…`;
-    if (step === "part" || step === "merge") return progressText({ step, part, parts });
     if (step === "think") return "Thinking…";
-    return "Writing the answer…";
+    if (step === "final") return "Writing the answer…";
+    return progressText({ step, part, parts });
   }
 
   function onAnswerMessage(turn, msg) {
