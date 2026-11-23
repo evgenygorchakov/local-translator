@@ -1,0 +1,69 @@
+<style>
+  #ask-options .stage { min-height: 190px; display: grid; align-content: center; justify-items: center; padding: 12px; }
+  #ask-options [hidden] { display:none; }
+  #ask-options .popup {
+    --paper: light-dark(#fff,#232326); --ink: light-dark(#27272a,#f7f7fa);
+    --muted-ink: light-dark(#54545b,#c4c4cc); --line: light-dark(#dedee3,#444449);
+    --tint: light-dark(#fff0eb,#492f2c); --ink-accent: light-dark(#a8321b,#ffa28e);
+    box-sizing: border-box; width: min(360px,100%); padding: 16px; border: 1px solid var(--line);
+    border-radius: 12px; background: var(--paper); color: var(--ink); font: 13px/1.45 system-ui,sans-serif;
+  }
+  #ask-options .bar,#ask-options .brand,#ask-options .toggle,#ask-options .row { display:flex; align-items:center; gap:8px; }
+  #ask-options .brand { flex:1; }
+  #ask-options .brand strong { display:block; font-size:14px; }
+  #ask-options small { display:block; color:var(--muted-ink); }
+  #ask-options .star { display:grid; place-items:center; width:34px; height:34px; border-radius:9px; background:var(--tint); color:var(--ink-accent); font-size:22px; }
+  #ask-options .gear { display:grid; place-items:center; width:25px; }
+  #ask-options .toggle { position:relative; white-space:nowrap; gap:5px; padding:5px 0; font-size:12px; }
+  #ask-options .toggle input { appearance:none; width:27px; height:16px; border-radius:10px; margin:0; background:light-dark(#77777e,#69696f); position:relative; }
+  #ask-options .toggle input::after { content:""; display:block; width:12px; height:12px; border-radius:100%; position:absolute; left:2px; top:2px; background:white; }
+  #ask-options .toggle input:checked { background:var(--ink-accent); }
+  #ask-options .toggle input:checked::after { transform:translateX(11px); background:var(--paper); }
+  #ask-options .pill { border:1px solid var(--line); color:var(--ink); background:var(--paper); border-radius:16px; padding:4px 8px; font:inherit; }
+  #ask-options .pill[aria-pressed=true] { background:var(--tint); color:var(--ink-accent); border-color:var(--ink-accent); }
+  #ask-options .row { justify-content:space-between; margin-top:12px; padding-top:8px; border-top:1px solid var(--line); }
+  #ask-options .status { margin-top:14px; background:light-dark(#f4f4f6,#2f2f33); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:12px; }
+  #ask-options .status::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:light-dark(#216d3f,#8bdaa8); margin-right:8px; }
+</style>
+<div id="ask-options" class="viz-carousel viz-dotted-background" aria-label="Варианты Show Ask" data-previous-label="Назад" data-next-label="Дальше">
+  <section class="stage" data-variant="Тумблер в шапке"><div class="popup"><div class="bar"><div class="brand"><span class="star">✦</span><div><strong>Local Translator</strong><small>Your local text workspace</small></div></div><label class="toggle">Show Ask<input type="checkbox" role="switch" checked></label><span class="gear"><i data-lucide="settings" aria-hidden="true"></i></span></div><div class="status">OK</div></div></section>
+  <section class="stage" data-variant="Кнопка с состоянием" hidden><div class="popup"><div class="bar"><div class="brand"><span class="star">✦</span><div><strong>Local Translator</strong><small>Your local text workspace</small></div></div><button type="button" class="pill" aria-label="Show Ask" aria-pressed="true">Ask · On</button><span class="gear"><i data-lucide="settings" aria-hidden="true"></i></span></div><div class="status">OK</div></div></section>
+  <section class="stage" data-variant="Строка под шапкой" hidden><div class="popup"><div class="bar"><div class="brand"><span class="star">✦</span><div><strong>Local Translator</strong><small>Your local text workspace</small></div></div><span class="gear"><i data-lucide="settings" aria-hidden="true"></i></span></div><label class="row toggle">Show Ask on selection<input type="checkbox" role="switch" checked></label><div class="status">OK</div></div></section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById("ask-options");
+  const designs = Array.from(root.querySelectorAll("[data-variant]"));
+  const saved = window.openai?.widgetState?.privateContent?.enabled;
+  const states = designs.map((design, index) => {
+    const control = design.querySelector("input, button");
+    const isSwitch = control.matches("input");
+    const state = { enabled: typeof saved?.[index] === "boolean" ? saved[index] : true };
+    function render() {
+      if (isSwitch) control.checked = state.enabled;
+      else {
+        control.setAttribute("aria-pressed", String(state.enabled));
+        control.textContent = state.enabled ? "Ask · On" : "Ask · Off";
+      }
+    }
+    render();
+    control.addEventListener(isSwitch ? "change" : "click", () => {
+      state.enabled = isSwitch ? control.checked : !state.enabled;
+      render();
+      window.openai?.setWidgetState?.({privateContent:{enabled:states.map(item => item.state.enabled)}})?.catch(() => {});
+    });
+    if (globalThis.Tweak) {
+      const popup = design.querySelector(".popup");
+      popup.setAttribute("aria-label", design.dataset.variant);
+      new Tweak({container:popup,onChange:render}).addToggle(state,"enabled",{label:"Show Ask"});
+    }
+    return {state,render};
+  });
+  window.addEventListener("openai:set_globals", event => {
+    const enabled = event.detail?.globals?.widgetState?.privateContent?.enabled;
+    states.forEach(({state,render}, index) => {
+      if (typeof enabled?.[index] === "boolean") { state.enabled = enabled[index]; render(); }
+    });
+  });
+})();
+</script>

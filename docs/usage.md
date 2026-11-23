@@ -6,13 +6,31 @@ Use this guide to configure optional features and understand what each conversat
 sends and clears.
 
 [Settings](#settings) · [Page questions](#page-questions) ·
-[Text workspace](#text-workspace) · [Web search](#web-search) ·
+[Text workspace](#text-workspace) · [Web search](#web-search) · [YouTube dubbing](#youtube-dubbing) ·
 [Context and usage](#context-length-and-usage)
 
 ## Settings
 
 The popup saves model changes immediately. Most Settings fields apply when you press
-**Save**; Text workspace's enable switch, cursor and color controls apply immediately.
+**Save**. Changes to the Text workspace switch and the main color apply immediately.
+
+### Connect to llama.cpp
+
+Open the gear icon in the popup. Under **llama.cpp**, enter the server address as seen
+from the browser. The default is `http://127.0.0.1:9931`. If the browser and Llama app
+both run in Windows, use that address even when the extension files are in WSL.
+An address ending in `/v1` also works.
+
+If you started the server with `--api-key`, enter the same key in **API key (optional)**.
+Leave the field empty for a server that accepts requests without a key. **Check** tests
+the address and key currently in the form. Grant access to the server if prompted, then
+click **Save** to use the connection from the popup.
+
+Local Translator supports a standalone model and llama.cpp’s router mode. With models in the
+local cache, `llama serve --port 9931` starts the router and the selected model loads
+when you use it. [Llama API guide](https://llama.app/docs/api)
+
+### Choose a model and language
 
 When no model is saved, a successful popup connection check selects and saves the first
 available model alphabetically. An existing choice stays selected even if that model is
@@ -24,10 +42,15 @@ questions. Russian is the default. Text workspace also uses this language for ex
 and rewrites, unless the question explicitly requests another language. YouTube dubbing
 always uses Russian.
 
+If you upgraded from the Ollama version, Local Translator resets the server address and model.
+Your language, prompts, appearance, Silero and SearXNG settings carry over. Reload the
+extension and open the popup to choose a llama.cpp model.
+
 ## Page questions
 
 Open **Summary** for a summary and follow-up questions, or **Ask** to go directly to questions.
-The panel has two independent conversations:
+On a YouTube video, the panel reads the captions. Choose **Short** or **Detailed** to
+change the summary length. Each question field keeps its own conversation.
 
 | Field | Sources available to the answer |
 | --- | --- |
@@ -44,9 +67,10 @@ use **Reset context** in the extension popup.
 
 ## Text workspace
 
-Work with a selected passage without opening a separate page conversation. Enable
-**Text workspace** in Settings and grant website access when the browser asks. The switch
-applies immediately to open and future HTTP(S) pages; it is off by default.
+Work with a selected passage without opening a separate page conversation. Select
+**Show Ask** in the extension popup or Settings and grant website access when
+the browser asks. The switch is off by default and applies immediately to open and future
+HTTP(S) pages.
 
 ### Open and use the panel
 
@@ -79,9 +103,6 @@ closing also cancel an in-progress search. Reset keeps the selection for a new c
 **Main color** offers seven colors, with orange as the default. Changes save immediately
 and apply across the popup, settings, translation, summary and dubbing panels, including
 panels already open. Animations respect reduced-motion preferences.
-
-The custom orange cursor can be disabled separately. While enabled, it also replaces link,
-button and text-input cursors, including inside extension panels and settings.
 
 The automatic button works on ordinary page text, not form fields or editable areas.
 Browser internal pages, extension stores and the built-in PDF viewer do not allow this UI.
@@ -162,6 +183,19 @@ include numbered references and clickable sources.
 | Few or no results | Individual engines may have CAPTCHA challenges or rate limits even when the JSON API works. |
 | Permission error | Save the search settings again and grant access to the server address. |
 | Tool or context error | Choose a model with tool support and at least 8192 context tokens, or disable automatic search. |
+
+## YouTube dubbing
+
+1. Start the Silero speech server. Its default address is `http://127.0.0.1:5011`.
+   [Silero installation and startup](../tools/silero/README.md#windows)
+2. In **Settings → Video dubbing**, use **Check** beside **Silero address** to test the
+   connection. Choose a **Voice**, preview it with **Listen** and click **Save**.
+3. Open a YouTube video with captions and click **Translate** in the player. Use the menu
+   beside **Translate** to adjust the original audio volume, speech speed-up and Russian
+   subtitles.
+
+Local Translator translates the captions with your selected llama.cpp model and sends the
+translated lines to Silero for speech. Dubbing always uses Russian.
 
 ## Context length and usage
 

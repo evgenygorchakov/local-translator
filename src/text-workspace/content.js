@@ -8,7 +8,6 @@
   const POINTER_GAP = 12;
   let disposed = false;
   let enabled = false;
-  let cursorEnabled = true;
   let color = config.color(config.defaultColor);
   let settingsVersion = 0;
   let current = null;
@@ -17,7 +16,6 @@
   let selectionTimer = 0;
   let placeFrame = 0;
   let dismissed = null;
-  let cursorStyle = null;
 
   function alive() {
     try { return !disposed && Boolean(chrome.runtime?.id); }
@@ -38,23 +36,6 @@
     node.setAttribute("aria-label", label);
     node.addEventListener("click", action);
     return node;
-  }
-
-  function applyCursor() {
-    cursorStyle?.remove();
-    cursorStyle = null;
-    if (!enabled || !cursorEnabled || disposed) return;
-    cursorStyle = element("style");
-    cursorStyle.dataset.otTextWorkspace = "cursor";
-    // Временно заменяем также pointer, text, help, resize и остальные состояния.
-    cursorStyle.textContent = `
-      @media (pointer: fine) {
-        :root, :root *, :root *::before, :root *::after {
-          cursor: ${ns.uiTheme.cursor(color.fill)} !important;
-        }
-      }
-    `;
-    document.documentElement.append(cursorStyle);
   }
 
   function applyColor(box) {
@@ -516,7 +497,7 @@
   }
 
   function settingsChanged(changes, area) {
-    if (area !== "local" || ![config.enabledKey, config.cursorKey, config.colorKey].some((key) => key in changes)) return;
+    if (area !== "local" || ![config.enabledKey, config.colorKey].some((key) => key in changes)) return;
     if (config.enabledKey in changes && changes[config.enabledKey].newValue !== true) {
       dispose();
       return;
@@ -528,15 +509,13 @@
     const version = ++settingsVersion;
     try {
       const stored = await chrome.storage.local.get({
-        [config.enabledKey]: false, [config.cursorKey]: true, [config.colorKey]: config.defaultColor,
+        [config.enabledKey]: false, [config.colorKey]: config.defaultColor,
       });
       if (disposed || version !== settingsVersion) return;
       enabled = stored[config.enabledKey] === true;
-      cursorEnabled = stored[config.cursorKey] !== false;
       color = config.color(stored[config.colorKey]);
       if (!enabled) { dispose(); return; }
       if (current) applyColor(current.box);
-      applyCursor();
     } catch { dispose(); }
   }
 
@@ -545,7 +524,6 @@
     if (disposed) return;
     disposed = true;
     close(false);
-    cursorStyle?.remove();
     clearTimeout(selectionTimer);
     cancelAnimationFrame(placeFrame);
     document.removeEventListener("selectionchange", scheduleSelection);

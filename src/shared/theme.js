@@ -13,7 +13,7 @@
     { id: "rose", label: "Rose", fill: "#ed85ae", ink: "#9b2856" },
   ].map(Object.freeze));
   const color = (value) => colors.find(({ id }) => id === value) ?? colors[0];
-  const defaults = { textWorkspaceColor: colors[0].id, textWorkspaceEnabled: false, textWorkspaceCursor: true };
+  const colorKey = "textWorkspaceColor";
   const BASE = `
     :root, :host {
       --bg: #fff; --fg: #27272a; --muted: #54545b; --line: #dedee3;
@@ -53,53 +53,29 @@
     }
   `;
 
-  function cursor(fill) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
-      <defs><filter id="shadow" x="0" y="0" width="32" height="32" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-        <feDropShadow dx="0" dy="1.5" stdDeviation="1.4" flood-color="#000" flood-opacity=".3"/>
-      </filter></defs>
-      <path d="M6 4.7 26.3 12.3Q28.4 13.1 26.3 13.9L18.6 16.7Q17.2 17.2 16.7 18.6L13.9 26.3Q13.1 28.4 12.3 26.3L4.7 6Q3.9 3.9 6 4.7Z"
-        fill="${fill}" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" filter="url(#shadow)"/>
-    </svg>`;
-    return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 5 5, auto`;
-  }
-
   let sheet = null;
-  let settings = { ...defaults };
-  function render() {
-    const selected = color(settings.textWorkspaceColor);
-    // Временно один кастомный курсор для всех состояний, включая ссылки и ввод текста.
-    const cursorStyle = settings.textWorkspaceEnabled === true && settings.textWorkspaceCursor !== false
-      ? `@media (pointer: fine) { :root, :host, *, *::before, *::after { cursor: ${cursor(selected.fill)} !important; } }`
-      : "";
+  function render(selected) {
     sheet.replaceSync(`${BASE}
-      :root, :host { --accent-fill: ${selected.fill}; --accent-ink: ${selected.ink}; }
-      ${cursorStyle}`);
+      :root, :host { --accent-fill: ${selected.fill}; --accent-ink: ${selected.ink}; }`);
   }
 
   function attach(root) {
     if (!sheet) {
       sheet = new CSSStyleSheet();
-      render();
-      // Изменения во время первого чтения не должны потеряться вместе с остальными настройками.
-      let initialChanges = {};
+      render(colors[0]);
+      // Первое чтение не должно затирать более свежее изменение цвета.
+      let colorChanged = false;
       chrome.storage.onChanged.addListener((changes, area) => {
-        if (area !== "local" || !Object.keys(defaults).some((key) => key in changes)) return;
-        for (const key of Object.keys(defaults)) {
-          if (!(key in changes)) continue;
-          settings[key] = changes[key].newValue ?? defaults[key];
-          if (initialChanges) initialChanges[key] = settings[key];
-        }
-        render();
+        if (area !== "local" || !(colorKey in changes)) return;
+        colorChanged = true;
+        render(color(changes[colorKey].newValue));
       });
-      chrome.storage.local.get(defaults).then((stored) => {
-        settings = { ...stored, ...initialChanges };
-        initialChanges = null;
-        render();
+      chrome.storage.local.get({ [colorKey]: colors[0].id }).then((stored) => {
+        if (!colorChanged) render(color(stored[colorKey]));
       }).catch(() => { /* После перезагрузки расширения остаётся тема по умолчанию. */ });
     }
     if (!root.adoptedStyleSheets.includes(sheet)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
   }
 
-  ns.uiTheme = Object.freeze({ colors, color, cursor, attach });
+  ns.uiTheme = Object.freeze({ colors, color, attach });
 })();

@@ -1,5 +1,5 @@
 // Единственная точка подключения настроек — script в options.html.
-import { CONFIG, getWorkspaceSettings } from "./lib/settings.js";
+import { CONFIG, getWorkspaceSettings, setWorkspaceEnabled } from "./lib/settings.js";
 
 const stylesheet = document.createElement("link");
 stylesheet.rel = "stylesheet";
@@ -23,8 +23,7 @@ function checkbox(id, text) {
   label.append(input, ` ${text}`);
   return { input, label };
 }
-const enabled = checkbox(CONFIG.enabledKey, "Enable Text workspace");
-const cursor = checkbox(CONFIG.cursorKey, "Use a Figma-style cursor");
+const enabled = checkbox(CONFIG.enabledKey, "Show Ask");
 const palette = document.createElement("fieldset");
 palette.className = "tw-colors";
 const legend = document.createElement("legend");
@@ -52,7 +51,7 @@ const colorInputs = CONFIG.colors.map((color) => {
 const colorHelp = document.createElement("small");
 colorHelp.className = "help";
 colorHelp.id = "text-workspace-color-help";
-colorHelp.textContent = "Used throughout the extension and by the cursor. Saves immediately, including on open panels.";
+colorHelp.textContent = "Used throughout the extension. Saves immediately, including on open panels.";
 palette.setAttribute("aria-describedby", colorHelp.id);
 palette.append(legend, swatches, colorHelp);
 const help = document.createElement("small");
@@ -61,7 +60,7 @@ help.textContent = "Applies immediately. Enabling asks for access to websites so
 const status = document.createElement("p");
 status.className = "status";
 status.setAttribute("role", "status");
-section.append(heading, description, enabled.label, cursor.label, help, palette, status);
+section.append(heading, description, enabled.label, help, palette, status);
 document.querySelector("#form > section").after(section);
 
 let saving = false;
@@ -71,8 +70,6 @@ async function fill() {
   const settings = await getWorkspaceSettings();
   if (version !== revision || saving) return;
   enabled.input.checked = settings[CONFIG.enabledKey];
-  cursor.input.checked = settings[CONFIG.cursorKey];
-  cursor.input.disabled = !enabled.input.checked;
   for (const input of colorInputs) input.checked = input.value === settings[CONFIG.colorKey];
 }
 
@@ -83,34 +80,15 @@ enabled.input.addEventListener("change", async () => {
   status.textContent = "Applying…";
   status.dataset.kind = "checking";
   try {
-    // До первого await: запрос прав должен оставаться в действии пользователя.
-    if (value && !(await chrome.permissions.request({ origins: CONFIG.origins }))) {
-      throw new Error("Allow website access to enable Text workspace.");
-    }
-    await chrome.storage.local.set({ [CONFIG.enabledKey]: value });
-    const result = await chrome.runtime.sendMessage({ type: "textWorkspaceSync" });
-    if (result?.error) throw new Error(result.error);
+    await setWorkspaceEnabled(value);
     status.textContent = value ? "Text workspace is on. Select text on a web page to begin." : "Text workspace is off.";
     status.dataset.kind = "ok";
   } catch (err) {
-    await chrome.storage.local.set({ [CONFIG.enabledKey]: false });
     status.textContent = err.message || "Could not enable Text workspace.";
     status.dataset.kind = "error";
   } finally {
     saving = false;
     enabled.input.disabled = false;
-    await fill();
-  }
-});
-
-cursor.input.addEventListener("change", async () => {
-  try {
-    await chrome.storage.local.set({ [CONFIG.cursorKey]: cursor.input.checked });
-    status.textContent = "Cursor preference saved.";
-    status.dataset.kind = "ok";
-  } catch {
-    status.textContent = "Could not save the cursor preference.";
-    status.dataset.kind = "error";
     await fill();
   }
 });
@@ -139,7 +117,7 @@ palette.addEventListener("change", async (event) => {
 // Эти поля сохраняются отдельно; общий обработчик формы не должен писать «Unsaved changes».
 section.addEventListener("input", (event) => event.stopPropagation());
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" || ![CONFIG.enabledKey, CONFIG.cursorKey, CONFIG.colorKey].some((key) => key in changes)) return;
+  if (area !== "local" || ![CONFIG.enabledKey, CONFIG.colorKey].some((key) => key in changes)) return;
   if (!saving) {
     status.textContent = "";
     void fill();

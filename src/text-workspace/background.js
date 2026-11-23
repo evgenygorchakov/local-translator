@@ -197,7 +197,7 @@ chrome.permissions.onRemoved.addListener(syncInBackground);
 chrome.runtime.onInstalled.addListener(syncInBackground);
 chrome.runtime.onStartup.addListener(syncInBackground);
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg?.type !== "textWorkspaceSync" || sender.tab) return;
+  if (msg?.type !== "textWorkspaceSync" || !sender.url?.startsWith(chrome.runtime.getURL(""))) return;
   scheduleSync().then(
     () => sendResponse({}),
     (err) => sendResponse({ error: err.message }),

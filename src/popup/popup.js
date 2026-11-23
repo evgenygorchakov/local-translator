@@ -3,6 +3,7 @@ import { ErrorCode, getVersion, listModels } from "../lib/llama.js";
 import { modelOptions } from "../lib/model-options.js";
 import { getPageState } from "../lib/tabs.js";
 import { contextKeys, readContextState } from "../lib/model-context.js";
+import { CONFIG, getWorkspaceSettings, setWorkspaceEnabled } from "../text-workspace/lib/settings.js";
 import "../shared/context-usage.js";
 
 const $ = (id) => document.getElementById(id);
@@ -17,6 +18,8 @@ const els = {
   options: $("options"),
   stop: $("stop"),
   resetContext: $("reset-context"),
+  workspaceEnabled: $("workspace-enabled"),
+  workspaceError: $("workspace-error"),
   translate: $("translate"),
   original: $("original"),
   progress: $("progress"),
@@ -49,9 +52,27 @@ async function renderContext() {
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && CONFIG.enabledKey in changes) {
+    els.workspaceEnabled.checked = changes[CONFIG.enabledKey].newValue === true;
+    els.workspaceError.hidden = true;
+  }
   if (area !== "session" || !settings) return;
   const keys = Object.values(contextKeys(settings.llamaUrl, settings.model));
   if (keys.some((key) => key in changes)) renderContext().catch(console.warn);
+});
+
+els.workspaceEnabled.addEventListener("change", async () => {
+  els.workspaceEnabled.disabled = true;
+  els.workspaceError.hidden = true;
+  try {
+    await setWorkspaceEnabled(els.workspaceEnabled.checked);
+  } catch (err) {
+    els.workspaceEnabled.checked = (await getWorkspaceSettings())[CONFIG.enabledKey];
+    els.workspaceError.textContent = err.message;
+    els.workspaceError.hidden = false;
+  } finally {
+    els.workspaceEnabled.disabled = false;
+  }
 });
 
 const HINTS = {
@@ -262,6 +283,8 @@ els.stop.addEventListener("click", stopAll);
 els.resetContext.addEventListener("click", resetContext);
 els.options.addEventListener("click", () => chrome.runtime.openOptionsPage());
 
+els.workspaceEnabled.checked = (await getWorkspaceSettings())[CONFIG.enabledKey];
+els.workspaceEnabled.disabled = false;
 settings = await getSettings();
 [{ id: tabId }] = await chrome.tabs.query({ active: true, currentWindow: true });
 poll();
