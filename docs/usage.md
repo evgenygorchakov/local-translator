@@ -1,4 +1,4 @@
-# PageGloss usage guide
+# Local Translator usage guide
 
 [Back to the README](../README.md)
 
@@ -230,4 +230,4 @@ the popup or browser does not unload a model already loaded in the separate serv
 While loading a model or waiting for a chat response to begin, the extension checks llama.cpp
 via `/health` every 30 seconds and allows 10 seconds for each check. HTTP 503 while loading
 is treated as a live server. Each model context check has a five-minute limit. If it fails,
-PageGloss reports the error so you can retry when ready. Stop cancels the wait immediately.
+Local Translator reports the error so you can retry when ready. Stop cancels the wait immediately.

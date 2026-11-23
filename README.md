@@ -1,7 +1,7 @@
-# PageGloss
+# Local Translator
 
 Translate web pages, summarize articles and ask questions about what you read without
-leaving your browser. PageGloss is a Chrome and Firefox extension for working with web
+leaving your browser. Local Translator is a Chrome and Firefox extension for working with web
 content using models you run on your own computer. It currently connects through
 [llama.cpp / Llama app](https://llama.app), so you can work with text locally and choose your model.
 
@@ -41,12 +41,12 @@ and a downloaded model. On Windows 11, run both the app and the browser in Windo
 With [Git](https://git-scm.com/downloads) installed, run:
 
 ```sh
-git clone https://github.com/evgenygorchakov/pagegloss.git
-cd pagegloss
+git clone https://github.com/evgenygorchakov/local-translator.git
+cd local-translator
 ```
 
 Alternatively, choose **Code → Download ZIP** on the
-[repository page](https://github.com/evgenygorchakov/pagegloss) and extract it.
+[repository page](https://github.com/evgenygorchakov/local-translator) and extract it.
 Keep this folder: the browser loads the extension directly from it.
 
 ### 2. Prepare Llama app
@@ -68,8 +68,8 @@ llama serve -m "C:\Models\model.gguf" --port 9931 -c 8192
 
 Keep that terminal open. On Linux, use the same command with your model's Linux path.
 A server started without `-m` runs in router mode and can load cached models on demand.
-PageGloss supports both modes through the [llama.cpp API](https://llama.app/docs/api).
-The local server should run without `--api-key`; PageGloss does not send an API key.
+Local Translator supports both modes through the [llama.cpp API](https://llama.app/docs/api).
+The local server should run without `--api-key`; Local Translator does not send an API key.
 
 ### 3. Load the extension and translate a page
 

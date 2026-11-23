@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "PageGloss",
+  "name": "Local Translator",
   "version": "0.1.0",
   "description": "Translates and summarizes web pages and selected text via local llama.cpp; dubs YouTube videos via Silero.",
   "minimum_chrome_version": "127",
