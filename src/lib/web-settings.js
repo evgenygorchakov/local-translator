@@ -2,7 +2,6 @@ import { parseServerUrl } from "./host-permission.js";
 import { normalizeUrl } from "./settings.js";
 
 export const WEB_DEFAULTS = Object.freeze({
-  summaryWebEnabled: false,
   summarySearxngUrl: "http://127.0.0.1:8888",
 });
 
@@ -15,7 +14,6 @@ export function parseSearxngUrl(value) {
 export async function getWebSettings() {
   const values = await chrome.storage.local.get(WEB_DEFAULTS);
   return {
-    summaryWebEnabled: values.summaryWebEnabled === true,
     summarySearxngUrl: typeof values.summarySearxngUrl === "string"
       ? normalizeUrl(values.summarySearxngUrl) : WEB_DEFAULTS.summarySearxngUrl,
   };

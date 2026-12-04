@@ -8,6 +8,28 @@ function failure(message) {
   return new LlamaError(ErrorCode.BAD_RESPONSE, message);
 }
 
+// Проверка при фокусе не отправляет поисковый запрос внешним движкам.
+export async function checkSearchHealth(baseUrl) {
+  const url = parseSearxngUrl(baseUrl);
+  if (!url) throw failure("Check the SearXNG address in Settings.");
+  if (!(await chrome.permissions.contains({ origins: [`${url.origin}/*`] }))) {
+    throw failure(`Save the SearXNG address in Settings to grant access to ${url.origin}.`);
+  }
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/healthz`;
+  const signal = AbortSignal.timeout(3000);
+  try {
+    const response = await fetch(url.href, {
+      signal, cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
+    });
+    if (!response.ok) throw failure(`SearXNG health check failed (HTTP ${response.status}).`);
+    if ((await response.text()).trim() !== "OK") throw failure("Unexpected SearXNG health response. Check its address in Settings.");
+  } catch (err) {
+    if (err instanceof LlamaError) throw err;
+    if (signal.aborted) throw failure("SearXNG did not respond within 3 seconds. Check the server and refresh.");
+    throw failure(`Could not contact SearXNG at ${url.origin}. Start the server and refresh.`);
+  }
+}
+
 export async function searchWeb(baseUrl, query, { signal } = {}) {
   if (signal?.aborted) throw abortedError();
   const url = parseSearxngUrl(baseUrl);

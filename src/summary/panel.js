@@ -22,6 +22,7 @@
   // Короче — сокращать нечего.
   const MIN_CHARS = 200;
   const MAX_QUESTION = 1000;
+  const WEB_HINT = "Searches the web when needed";
   const MARGIN = 8;
   const CUT_NOTE = "Response cut off: the model reached a length limit. Check context length in llama.cpp.";
 
@@ -86,7 +87,6 @@
       display: flex; align-items: center; gap: 8px;
       padding: 10px 12px; border-bottom: 1px solid var(--border);
     }
-    .title { flex: 1; font-size: 12px; font-weight: 600; }
     .bar {
       display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
       padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 12px;
@@ -103,10 +103,13 @@
     button:disabled { opacity: 0.5; cursor: default; }
     button:active:not(:disabled) { transform: scale(.96); }
     .close { font-size: 20px; line-height: 1; width: 28px; height: 28px; padding: 0; }
-    .head::before {
-      content: "✦"; display: grid; place-items: center; flex: none;
-      width: 25px; height: 25px; border-radius: 7px; background: var(--tint); color: var(--accent);
+    .stop {
+      display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+      border: 1px solid var(--error); border-radius: 8px; background: var(--bg);
+      color: var(--error); font-size: 12px; line-height: 1;
     }
+    .stop:hover { color: var(--error); }
+    .stop:hover:not(:disabled) { background: var(--surface); }
     .badge {
       margin-left: 8px; padding: 1px 6px; border-radius: 4px;
       background: var(--tint); color: var(--accent); font-size: 12px; cursor: help;
@@ -121,6 +124,7 @@
       padding: 10px 12px; overflow-wrap: anywhere; user-select: text;
     }
     .body p { margin: 0 0 8px; }
+    .body:has(.summary:empty + :empty) { display: none; }
     .body h3 { margin: 12px 0 4px; font: inherit; font-weight: 600; }
     .body h3:first-child { margin-top: 0; }
     .body ul { margin: 0 0 8px; padding-left: 20px; }
@@ -170,13 +174,16 @@
       color: var(--muted); font-size: 12px;
     }
     .foot[hidden] { display: none; }
+    .model-line { display: flex; align-items: baseline; gap: .35em; }
+    .model-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .reasoning-time { flex: none; }
     .status { color: var(--muted); }
     .error { color: var(--error); }
     .retry { margin-top: 6px; color: var(--accent); padding: 2px 0; }
     .retry:disabled { background: none; color: var(--accent); }
   `;
 
-  // { host, panel, heading, headingText, body, summaryBox, thread, foot, composers,
+  // { host, panel, heading, stopBtn, body, summaryBox, thread, foot, composers,
   //   resetBtn, copyBtn, modeBtns, kind, words, videoId, source: { title, text } | null,
   //   captions: { kind, lang } | null, mode, results: { [mode]: { text, cut, thinkMs, sent } },
   //   stale, sent: { used, total, model } | null, conn, thinkTimer, turns, askConn, checked,
@@ -260,12 +267,22 @@
       const { kind, lang } = current.captions;
       parts.push(`Captions: ${kind === "asr" ? "automatic" : "manual"}, ${lang}`);
     }
-    const model = [];
-    if (sent?.model) model.push(`Model: ${sent.model}`);
-    if (thinkMs !== undefined) model.push(`reasoned for ${Math.round(thinkMs / 1000)} s`);
-    const lines = [parts.join(" · "), model.join(" · ")];
-    if (cut) lines.push(CUT_NOTE);
-    foot.replaceChildren(...lines.filter(Boolean).map((line) => el("div", null, line)));
+    foot.replaceChildren();
+    if (parts.length) foot.append(el("div", null, parts.join(" · ")));
+    if (sent?.model || thinkMs !== undefined) {
+      const line = el("div", "model-line");
+      if (sent?.model) {
+        const name = el("span", "model-name", `Model: ${sent.model}`);
+        name.title = sent.model;
+        line.append(name);
+      }
+      if (thinkMs !== undefined) {
+        const duration = `reasoned for ${Math.round(thinkMs / 1000)} s`;
+        line.append(el("span", "reasoning-time", sent?.model ? `· ${duration}` : duration));
+      }
+      foot.append(line);
+    }
+    if (cut) foot.append(el("div", null, CUT_NOTE));
     if (current.context) {
       const context = el("div");
       renderContext(context, current.context);
@@ -330,18 +347,33 @@
 
   // Режим — кнопки и заголовок панели; null — только вопросы, ни одна кнопка не нажата.
   function setMode(mode) {
-    const { modeBtns, headingText, panel, words } = current;
+    const { modeBtns, panel, words } = current;
     current.mode = mode;
     for (const [key, btn] of modeBtns) btn.setAttribute("aria-pressed", String(key === mode));
-    const title = mode ? words.title : words.questions;
-    headingText.textContent = title;
-    panel.setAttribute("aria-label", title);
+    panel.setAttribute("aria-label", mode ? words.title : words.questions);
+  }
+
+  function syncStopButton() {
+    current.stopBtn.disabled = !(current.conn || current.activeTurn || current.checkConn);
+  }
+
+  function stopPanelRequests() {
+    if (current.conn) showStopped();
+    if (current.activeTurn) onAnswerMessage(current.activeTurn, { type: "stopped" });
+    if (current.checkConn) stopCheck();
+  }
+
+  function showStopped() {
+    stopPort();
+    showMessage("status", "Stopped", true);
+    renderFoot();
   }
 
   function stopPort() {
     current.conn?.close();
     current.conn = null;
     stopThinking();
+    syncStopButton();
   }
 
   // «Обдумываю… N с», пока модель рассуждает: с progress think до первого куска ответа. Конец
@@ -384,8 +416,7 @@
       state.conn = ns.connectPort(PORT_NAME, {
         onMessage: (msg) => onMessage(state, mode, msg),
         onDisconnect: () => {
-          state.conn = null;
-          stopThinking();
+          stopPort();
           showError("connection to the extension was lost");
         },
       });
@@ -400,6 +431,7 @@
     const fresh = state.stale.has(mode);
     state.stale.clear();
     // порт мёртв — onDisconnect покажет ошибку
+    syncStopButton();
     state.conn.post({ type: "summarize", text, title, length: mode, kind, fresh });
   }
 
@@ -437,8 +469,9 @@
   }
 
   // Панель только для вопросов (режим null): ответа панели не просим, пока не выберут режим.
-  function showAskHint() {
-    showMessage("status", "Ask a question below or choose a mode above", false);
+  function showQuestions() {
+    current.summaryBox.replaceChildren();
+    current.copyBtn.hidden = true;
     renderFoot();
     if (document.activeElement !== current.host) current.composers.ask.input.focus();
   }
@@ -451,7 +484,7 @@
       state.conn = ns.connectPort(PORT_NAME, {
         onMessage: (msg) => onTranscript(state, msg),
         onDisconnect: () => {
-          state.conn = null;
+          stopPort();
           showError("connection to the extension was lost");
         },
       });
@@ -459,6 +492,7 @@
       showError("the extension was reloaded, reload the page", false);
       return;
     }
+    syncStopButton();
     state.conn.post({ type: "transcript", videoId: state.videoId });
   }
 
@@ -475,11 +509,10 @@
         }
         showControls(true);
         if (state.mode) request(state.mode);
-        else showAskHint();
+        else showQuestions();
         break;
       case "stopped":
-        stopPort();
-        showMessage("status", "Stopped", true);
+        showStopped();
         break;
       case "error":
         stopPort();
@@ -537,9 +570,7 @@
         checkTitle(mode);
         break;
       case "stopped":
-        stopPort();
-        showMessage("status", "Stopped", true);
-        renderFoot();
+        showStopped();
         break;
       case "error":
         stopPort();
@@ -607,7 +638,7 @@
       state.checkConn = ns.connectPort(PORT_NAME, {
         onMessage: (msg) => onCheck(msg),
         onDisconnect: () => {
-          state.checkConn = null;
+          stopCheck();
           console.warn("[ot] не удалось проверить название видео: соединение прервалось");
         },
       });
@@ -616,12 +647,14 @@
     }
     const { title, text } = state.source;
     const model = result.sent?.model ?? "";
+    syncStopButton();
     state.checkConn.post({ type: "clickbait", text, title, length, summary: result.text, model });
   }
 
   function stopCheck() {
     current.checkConn?.close();
     current.checkConn = null;
+    syncStopButton();
   }
 
   // Причина — что обещает название и что в видео — в подсказке у плашки.
@@ -650,14 +683,51 @@
 
   // Пока идёт ответ, другой вопрос не отправить — ни новый, ни повтор.
   function syncAsk() {
-    const busy = Boolean(current.askConn);
-    for (const { button } of Object.values(current.composers)) button.disabled = busy;
+    const { activeTurn, webProbe, webError } = current;
+    const busy = Boolean(activeTurn);
+    syncStopButton();
+    for (const [mode, { button }] of Object.entries(current.composers)) {
+      const refresh = mode === "chat" && Boolean(webError);
+      button.textContent = refresh ? "⟳" : "Ask";
+      const label = refresh ? "Refresh" : mode === "chat" ? "Ask freely" : "Ask from the text";
+      button.setAttribute("aria-label", label);
+      button.title = label;
+      button.disabled = busy || (mode === "chat" && Boolean(webProbe));
+    }
     for (const btn of current.thread.querySelectorAll(".retry")) btn.disabled = busy;
+  }
+
+  function probeSearch(state) {
+    if (state.webProbe) return state.webProbe;
+    const { hint } = state.composers.chat;
+    hint.classList.remove("error");
+    hint.textContent = "Checking SearXNG…";
+    state.webProbe = (async () => {
+      let error;
+      try {
+        const reply = await chrome.runtime.sendMessage({ type: "summarySearchHealth" });
+        error = reply?.ok ? "" : reply?.error || "Could not check SearXNG.";
+      } catch {
+        error = "Could not reach the extension. Reload the page and try again.";
+      }
+      if (current !== state) return false;
+      state.webError = error;
+      state.webReady = !error;
+      hint.textContent = error || WEB_HINT;
+      hint.classList.toggle("error", Boolean(error));
+      return !error;
+    })().finally(() => {
+      state.webProbe = null;
+      if (current === state) syncAsk();
+    });
+    syncAsk();
+    return state.webProbe;
   }
 
   function stopAsk() {
     current.askConn?.close();
     current.askConn = null;
+    current.activeTurn = null;
     syncAsk();
   }
 
@@ -701,7 +771,11 @@
 
   // canRetry — как у showMessage
   function showAnswerMessage(turn, className, text, canRetry) {
-    showAnswer(turn, messageNodes(className, text, canRetry && (() => sendQuestion(turn))));
+    showAnswer(turn, messageNodes(className, text, canRetry && (async () => {
+      const state = current;
+      if (turn.mode === "chat" && !(await probeSearch(state))) return;
+      if (current === state && state.turns.includes(turn)) sendQuestion(turn);
+    })));
   }
 
   function showAnswerError(turn, message, canRetry = true) {
@@ -709,7 +783,7 @@
   }
 
   // Под готовым ответом: сколько текста учтено, обрезан ли ответ.
-  function answerNotes({ sent, cut, missed, webLimited }) {
+  function answerNotes({ sent, cut, missed, webLimited, webIssue }) {
     const notes = [];
     if (sent && sent.used < sent.total) {
       notes.push(`${current.words.partly}: ${percent(sent.used, sent.total)}% of the text`);
@@ -722,6 +796,7 @@
     }
     if (cut) notes.push(CUT_NOTE);
     if (webLimited) notes.push("Web search limit reached; answer uses the information found so far.");
+    if (webIssue) notes.push(webIssue);
     return notes;
   }
 
@@ -744,7 +819,7 @@
   function sendQuestion(turn) {
     const state = current;
     if (state.askConn) return; // идёт ответ на другой вопрос
-    Object.assign(turn, { answer: null, cut: false, sent: null, missed: null, sources: [], webLimited: false });
+    Object.assign(turn, { answer: null, cut: false, sent: null, missed: null, sources: [], webLimited: false, webIssue: "" });
     updateDialogue(turn.mode, { usage: null, total: null, history: null, status: "pending" });
     showAnswerMessage(turn, "status", "Thinking…", false);
     // после stopAsk() порт ничего не вызывает — ответ всегда к этому вопросу
@@ -752,8 +827,7 @@
       state.askConn = ns.connectPort(PORT_NAME, {
         onMessage: (msg) => onAnswerMessage(turn, msg),
         onDisconnect: () => {
-          state.askConn = null;
-          syncAsk();
+          stopAsk();
           updateDialogue(turn.mode, { status: "error" });
           showAnswerError(turn, "connection to the extension was lost");
         },
@@ -763,6 +837,7 @@
       showAnswerError(turn, "the extension was reloaded, reload the page", false);
       return;
     }
+    state.activeTurn = turn;
     syncAsk();
     const { title, text } = state.source ?? { title: "", text: "" };
     state.askConn.post({
@@ -791,9 +866,7 @@
         updateDialogue(turn.mode, msg.context);
         break;
       case "web-status":
-        current.composers.chat.hint.textContent = msg.enabled
-          ? "SearXNG search is automatic when the model needs it"
-          : "Web search is off — configure SearXNG and enable it in Settings";
+        if (!current.webProbe && !current.webError) current.composers.chat.hint.textContent = msg.issue || WEB_HINT;
         break;
       case "source":
         turn.sent = { used: msg.used, total: msg.total };
@@ -813,6 +886,7 @@
           missed: msg.missed ? { count: msg.missed, parts: msg.parts } : null,
           sources: Array.isArray(msg.sources) ? msg.sources : [],
           webLimited: Boolean(msg.webLimited),
+          webIssue: msg.webIssue,
         });
         showAnswer(turn, textNodes(msg.text), answerNotes(turn));
         break;
@@ -847,11 +921,22 @@
   }
 
   // Пока идёт ответ, следующий вопрос можно набирать, но не отправить.
-  function askQuestion(mode) {
-    const { composers, askConn, turns, thread, body } = current;
+  async function askQuestion(mode) {
+    const state = current;
+    const { composers, askConn, turns, thread, body } = state;
+    if (askConn) return;
+    if (mode === "chat") {
+      if (state.webError) {
+        await probeSearch(state);
+        return;
+      }
+      if (state.webProbe || !state.webReady) {
+        if (!(await probeSearch(state)) || current !== state || turns !== state.turns || state.askConn) return;
+      }
+    }
     const { input } = composers[mode];
     const question = input.value.trim();
-    if (!question || askConn) return;
+    if (!question) return;
     input.value = "";
     fitInput(input);
     const turn = {
@@ -884,6 +969,7 @@
     input.maxLength = MAX_QUESTION;
     input.placeholder = placeholder;
     input.setAttribute("aria-label", placeholder);
+    if (mode === "chat") input.addEventListener("focus", () => probeSearch(current));
     input.addEventListener("input", () => fitInput(input));
     input.addEventListener("keydown", (e) => {
       if (e.isComposing) return;
@@ -899,13 +985,10 @@
     });
     const button = el("button", "send", "Ask");
     button.setAttribute("aria-label", mode === "chat" ? "Ask freely" : "Ask from the text");
-    button.addEventListener("click", () => {
-      // Кнопка отключится на время ответа — оставляем фокус в поле.
-      input.focus();
-      askQuestion(mode);
-    });
+    button.addEventListener("click", () => askQuestion(mode));
     row.append(input, button);
     const hintNode = el("div", "note", hint);
+    if (mode === "chat") hintNode.setAttribute("role", "status");
     const contextBox = el("div", "dialog-context");
     contextBox.setAttribute("role", "status");
     contextBox.setAttribute("aria-label", mode === "chat" ? "Free conversation context" : "Page questions context");
@@ -948,14 +1031,16 @@
     panel.setAttribute("aria-label", words.title);
 
     const head = el("div", "head");
-    // заголовок меняется по режиму (setMode), плашка «Кликбейт!» — после него
-    const heading = el("span", "title");
-    const headingText = el("span", null, words.title);
-    heading.append(headingText);
+    const stopBtn = el("button", "stop", "■");
+    stopBtn.title = "Stop panel requests";
+    stopBtn.setAttribute("aria-label", stopBtn.title);
+    stopBtn.disabled = true;
+    stopBtn.addEventListener("click", stopPanelRequests);
+    const heading = el("span", "spacer");
     const closeBtn = el("button", "close", "×");
     closeBtn.title = "Close (Esc)";
     closeBtn.addEventListener("click", close);
-    head.append(heading, closeBtn);
+    head.append(stopBtn, heading, closeBtn);
 
     const bar = el("div", "bar");
     const modes = el("div", "modes");
@@ -984,7 +1069,7 @@
 
     const composers = {
       ask: buildComposer("ask", words.ask, "Answers only from the text"),
-      chat: buildComposer("chat", "Ask freely…", "Uses the text and its own knowledge; web search can be enabled in Settings"),
+      chat: buildComposer("chat", "Ask freely…", WEB_HINT),
     };
     panel.append(head, bar, body, foot, composers.ask.box, composers.chat.box);
     shadow.append(panel);
@@ -1001,7 +1086,7 @@
       host,
       panel,
       heading,
-      headingText,
+      stopBtn,
       body,
       summaryBox,
       thread,
@@ -1048,6 +1133,10 @@
       thinkTimer: 0,
       turns: [],
       askConn: null,
+      activeTurn: null,
+      webReady: false,
+      webError: "",
+      webProbe: null,
       checked: false,
       checkConn: null,
     };
@@ -1063,7 +1152,7 @@
       return;
     }
     if (asking) {
-      if (current.source) showAskHint();
+      if (current.source) showQuestions();
       else loadTranscript(current);
       return;
     }

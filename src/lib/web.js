@@ -27,18 +27,14 @@ function failure(message) {
   return new LlamaError(ErrorCode.BAD_RESPONSE, message);
 }
 
-export async function checkWebAccess({ searxngUrl, numCtx, model }) {
+export async function webUnavailableReason(searxngUrl, numCtx) {
   const url = parseSearxngUrl(searxngUrl);
-  if (!url) throw failure("Enter a valid SearXNG base URL in Settings.");
+  if (!url) return "Web search unavailable. Check the SearXNG address in Settings.";
+  if (!Number.isSafeInteger(numCtx) || numCtx < 8192) return "Web search needs at least 8192 context tokens.";
   if (!(await chrome.permissions.contains({ origins: [`${url.origin}/*`] }))) {
-    throw failure(`Allow access to SearXNG at ${url.origin} by saving the web search settings again.`);
+    return `Web search unavailable. Save the SearXNG address in Settings to grant access to ${url.origin}.`;
   }
-  if (!Number.isSafeInteger(numCtx) || numCtx < 8192) {
-    throw failure("Automatic web search needs at least 8192 context tokens. Increase context length in llama.cpp.");
-  }
-  if (!model) throw new LlamaError(ErrorCode.MODEL_NOT_FOUND, "No model selected in the popup");
-  // llama.cpp поддерживает native и generic tool calling. Нативные возможности шаблона
-  // не определяют поддержку generic fallback; ошибки запроса показывает сам сервер.
+  return "";
 }
 
 export function publicWebUrl(value) {
@@ -94,6 +90,7 @@ export async function webChat({ build, ask, searxngUrl, numCtx, signal, onProgre
   const cache = new Map();
   const budget = messageBudget ?? Math.floor(inputChars(numCtx) * 0.45);
   let calls = 0;
+  let webIssue = "";
 
   function sourceText(url, title, content, limit = budget) {
     if (!sources.has(url)) {
@@ -107,6 +104,8 @@ export async function webChat({ build, ask, searxngUrl, numCtx, signal, onProgre
   }
 
   async function execute(call) {
+    const unavailable = "SearXNG search failed. No results were retrieved for this call. Web search is unavailable for the rest of this reply.";
+    if (webIssue) return unavailable;
     const name = call.function.name;
     const args = argumentsOf(call);
     if (name !== "web_search") {
@@ -118,7 +117,17 @@ export async function webChat({ build, ask, searxngUrl, numCtx, signal, onProgre
     const key = args.query.trim();
     onProgress({ step: "web-search", detail: key });
     if (cache.has(key)) return cache.get(key);
-    const data = await searchWeb(searxngUrl, key, { signal });
+    let data;
+    try {
+      data = await searchWeb(searxngUrl, key, { signal });
+    } catch (err) {
+      if (err.code !== ErrorCode.BAD_RESPONSE || signal.aborted) throw err;
+      // Пока нет ни одного источника, показываем ошибку с возможностью повторить
+      // вопрос. Ответ модели из памяти здесь легко принять за результат поиска.
+      if (!sources.size) throw err;
+      webIssue = err.message;
+      return unavailable;
+    }
     const results = [];
     const seen = new Set();
     for (const item of data.results) {
@@ -131,6 +140,7 @@ export async function webChat({ build, ask, searxngUrl, numCtx, signal, onProgre
     }
     let result = results.join("\n\n") || "No readable search results. Try a different query or state that you could not verify the answer.";
     if (Array.isArray(data.unresponsive_engines) && data.unresponsive_engines.length) {
+      if (!sources.size) throw failure("SearXNG returned no readable results and reported unavailable search engines. Try again later.");
       result += "\n\nSome search engines did not respond. Search coverage may be incomplete.";
     }
     cache.set(key, result);
@@ -139,26 +149,42 @@ export async function webChat({ build, ask, searxngUrl, numCtx, signal, onProgre
 
   for (let round = 0; ; round++) {
     if (signal.aborted) throw abortedError();
-    const finished = round >= MAX_ROUNDS || calls >= MAX_CALLS;
+    const limited = round >= MAX_ROUNDS || calls >= MAX_CALLS;
+    const finished = limited || Boolean(webIssue);
     onProgress({ step: "final" });
-    const result = await ask((ctx) => {
+    const request = (ctx) => {
       const base = build(ctx);
+      const [system, ...conversation] = base.messages;
       return {
         ...base,
         max_tokens: Math.min(2048, Math.floor(numCtx / 4)),
         ...(!finished ? { tools: TOOLS } : {}),
         messages: [
-          ...base.messages,
+          finished ? {
+            ...system,
+            content: "No further web searches are available for this reply. Answer now using the evidence already obtained, cite source IDs, and clearly state any gaps.\n\n" + system.content,
+          } : system,
+          ...conversation,
           ...fitMessages(messages, budget, onTrim),
-          ...(finished ? [{ role: "system", content: "The web tool budget is exhausted. Answer now using the evidence already obtained, cite source IDs, and clearly state any gaps. Do not request more tools." }] : []),
         ],
       };
-    }, { onContent, onThinking });
+    };
+    let result;
+    try {
+      result = await ask(request, { onContent, onThinking });
+    } catch (err) {
+      // Шаблон модели может отклонить сам параметр tools даже для обычного вопроса.
+      if (round || signal.aborted || err.code !== ErrorCode.BAD_RESPONSE ||
+          ![400, 422, 500, 501].includes(err.status) || !/\btools?\b|tool.call|function.call/i.test(err.message)) throw err;
+      const local = await ask((ctx) => build(ctx, false), { onContent, onThinking });
+      return { ...local, sources: [], webIssue: "The model rejected web tools. Answered without web search." };
+    }
     if (!result.toolCalls.length) {
       return {
         ...result,
         sources: [...sources.values()],
-        webLimited: finished,
+        webLimited: limited && !webIssue,
+        webIssue,
       };
     }
     if (result.doneReason === "length") {

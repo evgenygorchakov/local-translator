@@ -60,10 +60,6 @@
 
         <section>
           <h2>Web search</h2>
-          <label class="field">
-            <input id="summaryWebEnabled" type="checkbox" />
-            Search the web automatically when needed
-          </label>
           <div class="field">
             <label for="summarySearxngUrl">SearXNG address</label>
             <div class="row">
@@ -72,15 +68,10 @@
             </div>
           </div>
           <small class="help">
-            Off by default. Without web search, Ask freely and Text workspace use the provided
-            text and the model's knowledge. Enable it after setting up SearXNG.
-            Searches go through your SearXNG server;
-            answers use your selected llama.cpp model.
-            No API key is needed. SearXNG must allow JSON search
-            (<code>search.formats: [html, json]</code> in <code>settings.yml</code>).
-            Save checks SearXNG before enabling search or changing its address while search is on.
-            Check runs a sample search without enabling it. Answers use search excerpts, not full page downloads.
-            Requires a model with tool support and a context of at least 8192, set in llama.cpp.
+            Ask freely and Text workspace search automatically when a question needs it.
+            You can start SearXNG at any time and ask again in the same conversation.
+            Save a custom address here, even while the server is offline. Check runs a sample JSON search.
+            Search requires JSON in <code>search.formats</code>, a model with tool support and at least 8192 context tokens.
           </small>
           <p id="web-status" class="status" role="status"></p>
         </section>

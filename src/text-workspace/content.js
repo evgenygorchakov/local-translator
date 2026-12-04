@@ -291,6 +291,7 @@
             pending.label.textContent = msg.cut ? "Answer reached the length limit" : "llama.cpp";
             renderSources(pending, Array.isArray(msg.sources) ? msg.sources : []);
             pending.notes.textContent = [
+              msg.webIssue,
               msg.webLimited && "Web search limit reached; answer uses the information found so far.",
               msg.webShortened && "Search excerpts were shortened to fit the context.",
             ].filter(Boolean).join(" ");

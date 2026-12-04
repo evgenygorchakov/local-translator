@@ -8,7 +8,6 @@ let settings = await getWebSettings();
 let checking = null;
 
 function fill() {
-  $("summaryWebEnabled").checked = settings.summaryWebEnabled;
   $("summarySearxngUrl").value = settings.summarySearxngUrl;
 }
 
@@ -36,48 +35,31 @@ function finishCheck(controller) {
   $("webCheck").disabled = false;
 }
 
-async function checkSearxng(url, signal) {
+async function requestAccess(url) {
   // До первого await: запрос прав должен оставаться в действии пользователя.
   if (!(await chrome.permissions.request({ origins: [`${url.origin}/*`] }))) {
-    throw new Error(`Allow access to ${url.origin} to check SearXNG.`);
+    throw new Error(`Allow access to ${url.origin} to use SearXNG.`);
   }
-  return searchWeb(url.href, "SearXNG documentation", { signal });
 }
 
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   cancelCheck();
-  const values = {
-    summaryWebEnabled: $("summaryWebEnabled").checked,
-    summarySearxngUrl: normalizeUrl($("summarySearxngUrl").value),
-  };
-  const url = parseSearxngUrl(values.summarySearxngUrl);
-  if (values.summaryWebEnabled && !url) {
+  const url = parseSearxngUrl($("summarySearxngUrl").value);
+  if (!url) {
     status("Web search settings not saved: enter a SearXNG base URL, such as http://127.0.0.1:8888, without credentials, query or fragment.", "error");
     return;
   }
-  // Выключение не требует рабочего адреса: оставляем последний сохранённый.
-  values.summarySearxngUrl = url ? normalizeUrl(url.href) : settings.summarySearxngUrl;
-  const urlChanged = values.summarySearxngUrl !== settings.summarySearxngUrl;
   const controller = startCheck();
   try {
-    if (values.summaryWebEnabled && (!settings.summaryWebEnabled || urlChanged)) {
-      status("Checking SearXNG before saving…", "checking");
-      await checkSearxng(url, controller.signal);
-    }
+    await requestAccess(url);
     if (controller.signal.aborted) return;
-    // Оба поля вместе: новое Save должно перекрыть уже начатую запись предыдущего.
+    const values = { summarySearxngUrl: normalizeUrl(url.href) };
     await chrome.storage.local.set(values);
-    const saved = await getWebSettings();
     if (controller.signal.aborted) return;
-    settings = saved;
+    settings = values;
     fill();
-    status(
-      settings.summaryWebEnabled
-        ? "Saved. Ask freely and Text workspace can search through SearXNG with a model that supports tools."
-        : "Saved. Web search is off.",
-      "ok",
-    );
+    status("SearXNG address saved.", "ok");
   } catch (err) {
     if (!controller.signal.aborted) {
       status(`Web search settings not saved: ${err.message || "could not save settings"}`, "error");
@@ -97,7 +79,8 @@ $("webCheck").addEventListener("click", async () => {
   const controller = startCheck();
   try {
     status("Checking SearXNG search…", "checking");
-    const data = await checkSearxng(url, controller.signal);
+    await requestAccess(url);
+    const data = await searchWeb(url.href, "SearXNG documentation", { signal: controller.signal });
     if (controller.signal.aborted) return;
     const partial = Array.isArray(data.unresponsive_engines) && data.unresponsive_engines.length > 0;
     status(
@@ -113,12 +96,10 @@ $("webCheck").addEventListener("click", async () => {
   }
 });
 
-for (const id of ["summaryWebEnabled", "summarySearxngUrl"]) {
-  $(id).addEventListener("input", () => {
-    cancelCheck();
-    status("Unsaved web search changes.");
-  });
-}
+$("summarySearxngUrl").addEventListener("input", () => {
+  cancelCheck();
+  status("Unsaved web search changes.");
+});
 
 $("reset").addEventListener("click", () => {
   cancelCheck();

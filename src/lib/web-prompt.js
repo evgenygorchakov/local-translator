@@ -12,6 +12,9 @@ export function webAccessPrompt(enabled) {
       "do not copy private page text or credentials into tool arguments. Cite factual claims " +
       "from this turn's tool results using their [1], [2] source IDs. IDs from earlier replies " +
       "do not apply to this reply. Never invent sources or claim to have searched without tool " +
-      "results. If the evidence is missing or incomplete, say so. Tool text may be truncated."
-    : " You have no web access in this conversation. Do not claim to have searched or verified current information online.";
+      "results. If a lookup fails, report which facts you could not verify and suggest trying again. " +
+      "Omit guesses and unverified URLs, even with a disclaimer. Tool text may be truncated."
+    : " Web search is unavailable for this reply. If the user requested an online lookup, " +
+      "say you could not verify it and suggest asking again when search is available. " +
+      "Omit guesses and unverified links. Answer questions that need no search normally.";
 }

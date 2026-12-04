@@ -30,7 +30,7 @@
 // clickbait — result { clickbait, reason }; error { code, message }, у субтитров code — из
 // pageCaptions (lib/youtube-captions.js); stopped — «Стоп».
 // Панель закрыли или сменили режим — порт отключился — запрос к llama.cpp отменён.
-// У chat ещё web-status { enabled }, progress { step: "web-search", detail },
+// У chat ещё web-status { issue }, progress { step: "web-search", detail },
 // в result — sources [{ id, title, url }], webLimited. Ключ API остаётся только в background.
 
 import { ErrorCode, LlamaError } from "../lib/llama.js";
@@ -57,7 +57,8 @@ import {
 } from "./lib/prompt.js";
 import { transcriptText } from "./lib/transcript.js";
 import { getWebSettings } from "../lib/web-settings.js";
-import { checkWebAccess, publicWebUrl, webChat } from "../lib/web.js";
+import { checkSearchHealth } from "../lib/searxng.js";
+import { webUnavailableReason, publicWebUrl, webChat } from "../lib/web.js";
 import {
   cutText,
   excerptTokens,
@@ -150,6 +151,12 @@ async function openPanel(tabId, source = { kind: "page" }, mode = "") {
 // открывать панель — только страницам расширения (popup), не content scripts. mode — как у
 // openPanel.
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg?.type === "summarySearchHealth" && sender.tab) {
+    getWebSettings()
+      .then(({ summarySearxngUrl }) => checkSearchHealth(summarySearxngUrl))
+      .then(() => sendResponse({ ok: true }), (err) => sendResponse({ error: err.message }));
+    return true;
+  }
   if (msg?.type !== "summarizeTab" || sender.tab) return;
   const mode = msg.mode === "ask" ? "ask" : "";
   chrome.tabs
@@ -419,7 +426,7 @@ async function complete(job, build, { numCtx, model, run }) {
         safePost(job.port, { type: "progress", ...progress });
       },
     };
-    const { content, thinking, doneReason, sources, webLimited, context: measured } = run
+    const { content, thinking, doneReason, sources, webLimited, webIssue, context: measured } = run
       ? await run(callbacks)
       : await ask(job, build, { numCtx, model, ...callbacks });
     if (thinking) console.debug(`[ot] рассуждение модели:\n${thinking}`);
@@ -452,7 +459,7 @@ async function complete(job, build, { numCtx, model, run }) {
       throw new LlamaError(ErrorCode.BAD_RESPONSE, message);
     }
     const text = content.trim();
-    const result = { text, cut, context, ...(sources ? { sources, webLimited } : {}) };
+    const result = { text, cut, context, ...(sources ? { sources, webLimited, webIssue } : {}) };
     if (!thinkStart) return result;
     return { ...result, thinkMs: (thinkEnd || Date.now()) - thinkStart };
   } finally {
@@ -550,12 +557,10 @@ async function answer(job, { text, title, kind, question, summary, history }) {
 // целиком. Поиск выписок к вопросу здесь не нужен: вопрос может быть вообще не по тексту.
 async function converse(job, { text, title, kind, question, summary, history }) {
   const { numCtx, targetLang: lang, model } = await prepareJob(job);
-  const { summaryWebEnabled: web, summarySearxngUrl } = await getWebSettings();
-  safePost(job.port, { type: "web-status", enabled: web });
-  if (web) {
-    job.queued = 1;
-    await checkWebAccess({ searxngUrl: summarySearxngUrl, numCtx, model });
-  }
+  const { summarySearxngUrl } = await getWebSettings();
+  const issue = await webUnavailableReason(summarySearxngUrl, numCtx);
+  const web = !issue;
+  safePost(job.port, { type: "web-status", issue });
   // Веб-результатам и схемам инструментов оставляем отдельное место в том же n_ctx.
   const budget = web ? Math.floor(inputChars(numCtx) * 0.28) : inputChars(numCtx);
   const used = cutText(text, MAX_CHARS);
@@ -571,8 +576,8 @@ async function converse(job, { text, title, kind, question, summary, history }) 
   const turns = fitHistory(job, past, historyBudget, { web });
   job.queued = web ? 1 : 0; // поиск между запросами модели тоже должен останавливаться кнопкой Stop
   const pageUrl = web ? publicWebUrl(job.port.sender?.url) : null;
-  const build = (ctx) => buildChatRequest(
-    { text: source, title, question, turns, lang, kind, fromNotes, web, pageUrl }, ctx,
+  const build = (ctx, useWeb = web) => buildChatRequest(
+    { text: source, title, question, turns, lang, kind, fromNotes, web: useWeb, pageUrl }, ctx,
   );
   return complete(job, build, {
     numCtx,

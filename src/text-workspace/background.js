@@ -12,7 +12,7 @@ import { onStop, registerQueue } from "../lib/stop.js";
 import { onContextReset } from "../lib/context-reset.js";
 import { keepAwake } from "../lib/keepalive.js";
 import { getWebSettings } from "../lib/web-settings.js";
-import { checkWebAccess, webChat } from "../lib/web.js";
+import { webUnavailableReason, webChat } from "../lib/web.js";
 
 const SCRIPT_ID = "ot-text-workspace";
 const SCRIPTS = [
@@ -44,7 +44,7 @@ async function answer(job, msg) {
   const workspace = await getWorkspaceSettings();
   if (!workspace[CONFIG.enabledKey]) throw new Error("Text workspace is disabled in Settings.");
   const settings = await getSettings();
-  const { summaryWebEnabled: web, summarySearxngUrl: searxngUrl } = await getWebSettings();
+  const { summarySearxngUrl: searxngUrl } = await getWebSettings();
   const signal = job.controller.signal;
   if (signal.aborted) throw abortedError();
   job.queued = true;
@@ -54,12 +54,24 @@ async function answer(job, msg) {
     llamaUrl: settings.llamaUrl,
     llamaApiKey: settings.llamaApiKey,
   };
-  let numCtx;
+  const { numCtx, webIssue, webBudget } = await withPrioritySlot(slot, async (ctx) => {
+    let issue = await webUnavailableReason(searxngUrl, ctx.numCtx);
+    if (!issue) {
+      try {
+        const { webBudget } = buildRequest({ ...input, lang: settings.targetLang, web: true }, ctx);
+        return { numCtx: ctx.numCtx, webBudget };
+      } catch (err) {
+        if (err.code !== ErrorCode.TEXT_TOO_LONG) throw err;
+        issue = "The selection and question leave too little context for web search.";
+      }
+    }
+    return { numCtx: ctx.numCtx, webIssue: issue };
+  });
   let webShortened = false;
-  const build = (ctx) => {
+  const build = (ctx, web = !webIssue) => {
     const { body, omitted, historyTokens, historyBudget } = buildRequest({
       ...input, lang: settings.targetLang, web,
-    }, { ...ctx, numCtx: numCtx ?? ctx.numCtx });
+    }, { ...ctx, numCtx });
     safePost(job.port, {
       type: "context", context: { total: ctx.numCtx, usage: null },
       omitted, historyTokens, historyBudget, model: ctx.model,
@@ -85,19 +97,13 @@ async function answer(job, msg) {
     safePost(job.port, { type: "partial", text: visibleAnswer(content) });
   };
   let result;
-  if (web) {
-    const prepared = await withPrioritySlot(slot, async (ctx) => {
-      await checkWebAccess({ searxngUrl, numCtx: ctx.numCtx, model: ctx.model });
-      const { webBudget } = buildRequest({ ...input, lang: settings.targetLang, web }, ctx);
-      return { numCtx: ctx.numCtx, webBudget };
-    });
-    numCtx = prepared.numCtx;
+  if (!webIssue) {
     // HTTP-поиск не занимает слот модели, но service worker должен дождаться его ответа.
     const letSleep = keepAwake();
     try {
       result = await webChat({
         build, ask, searxngUrl, numCtx, signal, onContent,
-        messageBudget: prepared.webBudget,
+        messageBudget: webBudget,
         onProgress(progress) {
           lastSent = 0;
           if (!signal.aborted) safePost(job.port, { type: "progress", ...progress });
@@ -116,6 +122,7 @@ async function answer(job, msg) {
   return {
     text, context: result.context, cut: result.doneReason === "length",
     sources: result.sources ?? [], webLimited: result.webLimited ?? false, webShortened,
+    webIssue: result.webIssue || webIssue,
   };
 }
 

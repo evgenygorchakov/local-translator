@@ -55,7 +55,7 @@ change the summary length. Each question field keeps its own conversation.
 | Field | Sources available to the answer |
 | --- | --- |
 | **Ask about the page…** | The source text only. |
-| **Ask freely…** | The source text, the model's knowledge and reasoning, plus search excerpts when web search is enabled and used. |
+| **Ask freely…** | The source text, the model's knowledge and reasoning, plus search excerpts when needed and available. |
 
 Each field uses the selected llama.cpp model and response language, and has its own history
 and context indicator. Translation, summarization and intermediate page-reading requests
@@ -145,19 +145,14 @@ SearXNG server. **Ask about the page…** always uses only the source text.
 
 3. Select a llama.cpp model that supports tools and set context length to at least **8192**
    in llama.cpp.
-4. In extension Settings, enter the SearXNG base address and enable **Search the web
-   automatically when needed**. Press **Save** and allow access when the browser asks.
-   The extension runs a sample JSON search before enabling search or saving a changed
-   address while search is on. If the check fails, the previous search settings stay in effect.
-5. Use **Check** beside the SearXNG address whenever you want to test its JSON API without
-   enabling search or saving changes.
+4. The default address works automatically. For a custom address, enter it in Settings,
+   press **Save** and grant access when prompted. You can save it while SearXNG is offline.
+   **Check** runs a sample JSON search against the address in the field.
 
-> Automatic search is off by default, including after resetting settings. Ask freely and
-> Text workspace can work without SearXNG using the provided text and the model's knowledge.
-
-Previously saved choices are preserved. If search is already enabled and you no longer
-run SearXNG, turn it off and press **Save**. Disabling needs no server connection or browser
-permission, and works even if the address field is empty or invalid.
+You can open the panel before starting SearXNG. Ordinary questions still work. If a
+lookup fails before any sources arrive, the panel shows the reason. Start SearXNG
+and ask again in the same conversation. If a later lookup fails, the model can finish
+its answer using the sources already found for that question.
 
 ### What search sends and returns
 
@@ -171,8 +166,6 @@ include numbered references and clickable sources.
   `web_fetch` here.
 - Each question permits up to 6 tool calls across 3 rounds. Retrieved text is limited to
   fit the available context.
-- With search disabled, Ask freely and Text workspace use the provided text and the model's
-  own knowledge.
 
 ### Search errors
 
@@ -182,7 +175,7 @@ include numbered references and clickable sources.
 | HTTP 429 | Requests are being rate limited. |
 | Few or no results | Individual engines may have CAPTCHA challenges or rate limits even when the JSON API works. |
 | Permission error | Save the search settings again and grant access to the server address. |
-| Tool or context error | Choose a model with tool support and at least 8192 context tokens, or disable automatic search. |
+| Tool or context error | For web answers, choose a model with tool support and at least 8192 context tokens. |
 
 ## YouTube dubbing
 
