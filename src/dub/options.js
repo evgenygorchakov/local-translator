@@ -13,7 +13,7 @@ import { wavDuration } from "./lib/wav.js";
 const $ = (id) => document.getElementById(id);
 const SAMPLE_TEXT = "Привет! Так будет звучать озвучка видео.";
 
-// Голоса v5_5_ru. Если сервер назовёт другие, покажем просто имя.
+// Голоса v5_6_ru. Если сервер назовёт другие, покажем просто имя.
 const VOICE_LABELS = {
   aidar: "aidar — male",
   eugene: "eugene — male",

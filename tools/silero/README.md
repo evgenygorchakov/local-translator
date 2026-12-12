@@ -1,6 +1,6 @@
 # Silero — speech synthesis for video dubbing
 
-Silero `v5_5_ru` HTTP server on `http://127.0.0.1:5011`: 5 Russian voices, stress is placed by
+Silero `v5_6_ru` HTTP server on `http://127.0.0.1:5011`: 5 Russian voices, stress is placed by
 the model itself. The extension uses it to voice translated YouTube captions. No GPU needed: on
 CPU a phrase takes about 0.1–0.2 s, and the server doesn't compete with llama.cpp for VRAM.
 
@@ -23,7 +23,7 @@ same port 5011, so the extension needs no configuration.
 ## Windows
 
 Requires [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`). Downloads about
-280 MB: torch ~120 MB, model ~139 MB. In PowerShell from this folder:
+280 MB: torch ~120 MB, model ~141 MB. In PowerShell from this folder:
 
 ```powershell
 uv venv --python 3.12 .venv

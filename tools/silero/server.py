@@ -13,7 +13,7 @@ import soundfile as sf
 import silero
 from flask import Flask, Response, jsonify, request
 
-MODEL = os.environ.get("SILERO_MODEL", "v5_5_ru")
+MODEL = os.environ.get("SILERO_MODEL", "v5_6_ru")
 LANGUAGE = os.environ.get("SILERO_LANGUAGE", "ru")
 DEFAULT_VOICE = os.environ.get("SILERO_VOICE", "aidar")
 DEFAULT_RATE = os.environ.get("SILERO_RATE", "medium")
