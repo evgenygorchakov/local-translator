@@ -10,7 +10,9 @@ import { createContext } from "./translate.js";
 // prompts — см. createContext; model — модель вместо модели из настроек (например, та, с которой
 // начата работа из нескольких запросов), llamaUrl и llamaApiKey — её подключение; пусто — из настроек. При отмене signal — LlamaError
 // ABORTED. → результат fn.
-export async function withPrioritySlot({ signal, prompts, model, llamaUrl, llamaApiKey, onAcquired }, fn) {
+export async function withPrioritySlot(
+  { signal, prompts, model, llamaUrl, llamaApiKey, reasoningEffort, onAcquired }, fn,
+) {
   let settings = await getSettings();
   const waited = await acquire(settings.concurrency, signal);
   try {
@@ -21,7 +23,7 @@ export async function withPrioritySlot({ signal, prompts, model, llamaUrl, llama
     markModelUsed(settings.llamaUrl, settings.model, settings.llamaApiKey);
     onAcquired?.();
     // Загрузка модели и чтение /props — внутри слота
-    const ctx = await createContext(settings, signal, prompts);
+    const ctx = await createContext(settings, signal, prompts, reasoningEffort);
     return await fn(ctx);
   } finally {
     release();

@@ -33,25 +33,44 @@ function isRetryable(err) {
   );
 }
 
+// Старые /props не перечисляют уровни. Учитываем и ошибку сервера, и исключение
+// самого шаблона, например "Unexpected reasoning effort high" у Qwen.
+function rejectedEffort(err) {
+  return err instanceof LlamaError && err.code === ErrorCode.BAD_RESPONSE && [400, 422, 500].includes(err.status) &&
+    /\breasoning[ _]effort\b/i.test(err.message) &&
+    /\b(unexpected|unsupported|not supported|invalid|unknown|must be|supported (levels|types))\b/i.test(err.message);
+}
+
 // before() — необязательный хук перед каждой попыткой. Если он бросил, повторов больше нет:
 // наружу идёт его ошибка, а если прошлая попытка упала с LLAMA_DOWN — она (см. chatWithRetry).
-async function withRetry(fn, signal, before) {
+async function withRetry(body, send, signal, before) {
   let lastErr = null;
-  for (let attempt = 0; ; attempt++) {
+  let attempt = 0;
+  for (;;) {
+    if (signal?.aborted) throw abortedError();
     try {
       before?.();
     } catch (err) {
       throw lastErr?.code === ErrorCode.LLAMA_DOWN ? lastErr : err;
     }
     try {
-      return await fn();
+      return await send(body);
     } catch (err) {
+      if (rejectedEffort(err)) {
+        if (!body.reasoning_effort || body.reasoning_effort === "none") throw err;
+        // Только один повтор без уровня. Переключатель и бюджет сохраняются.
+        const { reasoning_effort, ...fallback } = body;
+        body = fallback;
+        lastErr = null;
+        continue;
+      }
       if (!(err instanceof LlamaError) || !isRetryable(err) || attempt >= RETRY_DELAYS_MS.length) {
         throw err;
       }
       lastErr = err;
-      console.warn(`[ot] повтор через ${RETRY_DELAYS_MS[attempt]} мс:`, err.message);
-      await sleep(RETRY_DELAYS_MS[attempt], signal);
+      const delay = RETRY_DELAYS_MS[attempt++];
+      console.warn(`[ot] повтор через ${delay} мс:`, err.message);
+      await sleep(delay, signal);
     }
   }
 }
@@ -66,16 +85,22 @@ export function toLlamaError(err) {
 // prompts — системные промпты { batch, single, singleViaBatch }: batch — для JSON-батча, single —
 // для одиночного запроса без JSON; singleViaBatch — одиночный сначала пробовать батчем из одного
 // (см. translateOne). По умолчанию — промпты перевода страниц из настроек.
-export async function createContext(settings, signal, prompts = settingsPrompts(settings)) {
+export async function createContext(
+  settings, signal, prompts = settingsPrompts(settings), reasoningEffort = settings.translationReasoning,
+) {
   if (!settings.model) throw new LlamaError(ErrorCode.MODEL_NOT_FOUND, "No model selected in the popup");
+  // В router mode чтение /props ещё и запускает процесс модели.
+  const { numCtx, templateCaps } = await loadModelContext(settings.llamaUrl, settings.model, {
+    signal, apiKey: settings.llamaApiKey,
+  });
   return {
     baseUrl: settings.llamaUrl,
     apiKey: settings.llamaApiKey,
     model: settings.model,
     temperature: settings.temperature,
-    // Только для бюджета текста и счётчика; серверу это значение не отправляется.
-    // В router mode это ещё и запуск процесса модели. Повтор после сбоя — по команде пользователя.
-    numCtx: await loadModelContext(settings.llamaUrl, settings.model, { signal, apiKey: settings.llamaApiKey }),
+    reasoningEffort,
+    templateCaps,
+    numCtx, // Только для бюджета текста и счётчика, серверу это значение не отправляется.
     prompts,
     signal,
   };
@@ -88,8 +113,14 @@ export async function createContext(settings, signal, prompts = settingsPrompts(
 // onContent, onThinking — см. chat в llama.js; после повтора ответ и рассуждение в них
 // начинаются заново.
 export async function chatWithRetry(body, ctx, { onContent, onThinking } = {}) {
+  // max_tokens включает рассуждения. В ограниченных запросах оставляем хотя бы
+  // половину на ответ, не увеличивая уже рассчитанный размер окна.
+  if (body.chat_template_kwargs?.enable_thinking && body.max_tokens > 0) {
+    body = { ...body, reasoning_budget_tokens: Math.floor(body.max_tokens / 2) };
+  }
   const res = await withRetry(
-    () => chat(ctx.baseUrl, body, { signal: ctx.signal, apiKey: ctx.apiKey, onContent, onThinking }),
+    body,
+    (request) => chat(ctx.baseUrl, request, { signal: ctx.signal, apiKey: ctx.apiKey, onContent, onThinking }),
     ctx.signal,
     ctx.beforeRequest,
   );

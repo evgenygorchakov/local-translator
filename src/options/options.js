@@ -2,6 +2,8 @@ import {
   BUILTIN_HOSTS,
   DEFAULTS,
   LIMITS,
+  REASONING_KEYS,
+  REASONING_LEVELS,
   getSettings,
   normalizeLlamaUrl,
   resetSettings,
@@ -29,6 +31,10 @@ function setupStatic() {
   $("targetLang").replaceChildren(
     ...LANGUAGES.map((l) => new Option(`${l.name} (${l.label})`, l.code)),
   );
+  const labels = { none: "Off", low: "Low", high: "High", xhigh: "XHigh" };
+  for (const key of REASONING_KEYS) {
+    $(key).replaceChildren(...REASONING_LEVELS.map((level) => new Option(labels[level], level)));
+  }
   $("systemPrompt").placeholder = DEFAULT_BATCH_PROMPT;
   $("llama-origin").textContent = chrome.runtime.getURL("").replace(/\/$/, "");
 }
@@ -43,7 +49,7 @@ function fill(s) {
   $("llamaApiKey").value = s.llamaApiKey;
   renderModels(s.model);
   $("targetLang").value = s.targetLang;
-  for (const key of NUMBER_KEYS) $(key).value = s[key];
+  for (const key of [...NUMBER_KEYS, ...REASONING_KEYS]) $(key).value = s[key];
   $("systemPrompt").value = s.systemPrompt;
 }
 
@@ -59,6 +65,7 @@ function readForm() {
     const raw = $(key).value.trim();
     values[key] = raw === "" ? DEFAULTS[key] : Number(raw);
   }
+  for (const key of REASONING_KEYS) values[key] = $(key).value;
   return values;
 }
 

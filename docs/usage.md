@@ -46,6 +46,26 @@ If you upgraded from the Ollama version, Local Translator resets the server addr
 Your language, prompts, appearance, Silero and SearXNG settings carry over. Reload the
 extension and open the popup to choose a llama.cpp model.
 
+### Reasoning
+
+Under **Settings → Reasoning**, choose **Off** (the default), **Low**, **High** or **XHigh**
+for each group and press **Save**.
+
+- **Translation** applies to pages, selected text and subtitle translation for dubbing.
+- **Summaries and questions** applies to page and video summaries, Ask and Text workspace.
+
+Higher levels can increase response time and use more of the context window. To keep page
+translation fast while giving summaries more time, leave **Translation** off and try **Low**
+for **Summaries and questions**. If llama.cpp reports that the model lacks the selected
+level, the extension requests reasoning without specifying a level. If the server only
+reports this when it rejects a request, the extension retries once without the level.
+Models without reasoning support may ignore the setting.
+
+For requests with a fixed output limit, the extension asks llama.cpp to spend at most
+half of that limit on reasoning. Support depends on the model and server. If a long
+summary stops while taking notes, choose **Retry** to resume from the interrupted part.
+The extension keeps separate notes for each reasoning level.
+
 ## Page questions
 
 Open **Summary** for a summary and follow-up questions, or **Ask** to go directly to questions.

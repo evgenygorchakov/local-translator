@@ -15,7 +15,7 @@ export async function loadModelContext(baseUrl, model, opts = {}) {
   if (opts.signal?.aborted) throw abortedError();
   const { capacity } = contextKeys(baseUrl, model);
   await chrome.storage.session.set({ [capacity]: total }).catch(() => {});
-  return total;
+  return { numCtx: total, templateCaps: props.chat_template_caps };
 }
 
 export async function readContextState(baseUrl, model) {

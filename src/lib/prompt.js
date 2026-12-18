@@ -66,15 +66,19 @@ function batchSchema(count) {
   };
 }
 
-// opts — контекст перевода: { model, prompts, temperature }.
 // Общая часть тела запроса: модуль со своими запросами к модели добавляет к ней messages.
-export function baseRequest(opts) {
+export function baseRequest({ model, temperature, reasoningEffort = "none", templateCaps }) {
+  const thinking = reasoningEffort !== "none";
+  // Некоторые шаблоны понимают только переключатель. Не отправляем им неподдерживаемый
+  // уровень усилий. Если сервер не сообщает возможности, передаём выбранный уровень.
+  const levels = templateCaps?.reasoning_effort_levels;
+  const supportsLevel = templateCaps?.supports_reasoning_effort !== false &&
+    (!Array.isArray(levels) || levels.includes(reasoningEffort));
   return {
-    model: opts.model,
-    temperature: opts.temperature,
-    // Шаблоны без thinking игнорируют этот параметр. Контекст задаёт сервер.
-    chat_template_kwargs: { enable_thinking: false },
-    reasoning_effort: "none",
+    model,
+    temperature,
+    chat_template_kwargs: { enable_thinking: thinking },
+    ...(!thinking || supportsLevel ? { reasoning_effort: reasoningEffort } : {}),
     reasoning_format: "deepseek",
   };
 }

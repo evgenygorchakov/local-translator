@@ -233,18 +233,20 @@ function withJobSlot(job, model, fn) {
   safePost(job.port, { type: "progress", step: "queue" });
   return withPrioritySlot({
     signal: job.controller.signal, model, llamaUrl: job.llamaUrl, llamaApiKey: job.llamaApiKey,
+    reasoningEffort: job.reasoningEffort,
     onAcquired: () => safePost(job.port, { type: "progress", step: "context" }),
   }, fn);
 }
 
 // Сначала загружаем модель с настройками llama.cpp и узнаём реальное окно для бюджета текста.
-// Сервер и модель фиксируем на всю операцию, включая промежуточные запросы.
+// Сервер, модель и уровень рассуждений фиксируем на всю операцию, включая промежуточные запросы.
 async function prepareJob(job, model) {
   const settings = await getSettings();
   model ||= settings.model;
   if (!model) throw new LlamaError(ErrorCode.MODEL_NOT_FOUND, "No model selected in the popup");
   job.llamaUrl = settings.llamaUrl;
   job.llamaApiKey = settings.llamaApiKey;
+  job.reasoningEffort = settings.summaryReasoning;
   job.queued = 1;
   const numCtx = await withJobSlot(job, model, (ctx) => ctx.numCtx);
   safePost(job.port, { type: "progress", step: "prepare" });
@@ -308,7 +310,7 @@ function ask(job, build, { numCtx, model, onContent, onThinking, progress = { st
   });
 }
 
-// Заметки по частям: SHA-256 от key (модель, язык, kind, размер части, текст) →
+// Заметки по частям: SHA-256 от key (сервер, модель, язык, kind, рассуждения, размер части, текст) →
 // { notes, merged }. notes[i] — заметки по i-й части splitText, как только готовы (null — ещё
 // нет): оборванный запрос (смена режима, «Стоп») продолжится с той же части, а другая длина
 // возьмёт merged — заметки одни на обе длины краткого содержания. Копия — в
@@ -352,18 +354,29 @@ async function notesEntry(key, text, budget, fresh) {
   return { entry, parts };
 }
 
+// Пустые заметки допустимы, если модель закончила сама. При обрыве не кэшируем
+// даже частичный ответ: повтор должен заново прочитать эту часть или свести заметки.
+async function askNotes(job, build, opts) {
+  const { content, doneReason } = await ask(job, build, opts);
+  if (doneReason === "length") {
+    throw new LlamaError(ErrorCode.BAD_RESPONSE,
+      "The model reached a length limit while taking notes. Lower reasoning in Settings or increase context length in llama.cpp.");
+  }
+  return content.trim();
+}
+
 // Заметки по частям не влезают в один запрос — сводим их группами, пока не влезут. Если модель
 // не сократила, берём начало: лучше итог без конца, чем бесконечный цикл.
 async function mergeNotes(job, text, { title, lang, kind, budget, numCtx, model }) {
   while (text.length > budget) {
     const merged = [];
     for (const group of splitText(text, budget)) {
-      const { content } = await ask(
+      const note = await askNotes(
         job,
         (ctx) => buildMergeRequest({ text: group, title, lang, kind }, ctx),
         { numCtx, model, progress: { step: "merge" } },
       );
-      merged.push(content.trim());
+      merged.push(note);
     }
     const next = merged.join("\n\n");
     if (next.length >= text.length) return cutText(next, budget);
@@ -375,14 +388,14 @@ async function mergeNotes(job, text, { title, lang, kind, budget, numCtx, model 
 // Длинный текст → заметки по частям, сведённые так, чтобы влезли в один запрос. fresh — не брать
 // заметки из кэша, см. notesEntry.
 async function notesOf(job, text, { title, lang, kind, budget, numCtx, model, fresh }) {
-  const key = `${job.llamaUrl}|${model}|${lang}|${kind}|summary|${budget}|${text}`;
+  const key = `${job.llamaUrl}|${model}|${lang}|${kind}|summary|${job.reasoningEffort}|${budget}|${text}`;
   const { entry, parts } = await notesEntry(key, text, budget, fresh);
   if (entry.merged !== null) return entry.merged;
   const { notes } = entry;
   const todo = parts.map((_, i) => i).filter((i) => notes[i] === null);
   for (const [k, i] of todo.entries()) {
     job.queued = todo.length - k; // оставшиеся части и итог
-    const { content } = await ask(
+    notes[i] = await askNotes(
       job,
       (ctx) =>
         buildNotesRequest(
@@ -391,7 +404,6 @@ async function notesOf(job, text, { title, lang, kind, budget, numCtx, model, fr
         ),
       { numCtx, model, progress: { step: "part", part: i + 1, parts: parts.length } },
     );
-    notes[i] = content.trim(); // пусто — в части не нашлось важного, это не ошибка
     saveNotes();
   }
   job.queued = 1; // сведение заметок и итог
@@ -614,11 +626,14 @@ async function clickbait(job, { text, title, length, summary, model: summaryMode
   const notesOpts = { title, lang, kind: "video", budget, numCtx, model };
   const source = fromNotes ? await notesOf(job, text, notesOpts) : text;
   job.queued = 0;
-  const { content } = await ask(
+  const { content, doneReason } = await ask(
     job,
     (ctx) => buildClickbaitRequest({ text: source, title, length, lang, fromNotes, summary }, ctx),
     { numCtx, model },
   );
+  if (doneReason === "length") {
+    throw new LlamaError(ErrorCode.BAD_RESPONSE, "The model reached the length limit while checking the video title.");
+  }
   const verdict = clickbaitOf(content);
   if (!verdict) throw new LlamaError(ErrorCode.BAD_RESPONSE, "the model's response didn't match the schema");
   const reason = [verdict.claim, verdict.delivered].filter(Boolean).join("\n");

@@ -53,6 +53,7 @@ async function answer(job, msg) {
     model: settings.model,
     llamaUrl: settings.llamaUrl,
     llamaApiKey: settings.llamaApiKey,
+    reasoningEffort: settings.summaryReasoning,
   };
   const { numCtx, webIssue, webBudget } = await withPrioritySlot(slot, async (ctx) => {
     let issue = await webUnavailableReason(searxngUrl, ctx.numCtx);
@@ -118,6 +119,10 @@ async function answer(job, msg) {
   }
   if (signal.aborted) throw abortedError();
   const text = visibleAnswer(result.content);
+  if (!text && result.doneReason === "length" && result.thinking) {
+    throw new LlamaError(ErrorCode.BAD_RESPONSE,
+      "The model reached the response limit while reasoning. Lower reasoning in Settings and try again.");
+  }
   if (!text) throw new Error("The model returned an empty answer. Try again.");
   return {
     text, context: result.context, cut: result.doneReason === "length",

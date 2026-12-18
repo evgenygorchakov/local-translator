@@ -13,8 +13,13 @@ export const DEFAULTS = Object.freeze({
   batchMaxChars: 2500,
   concurrency: 1, // модель не влезает в VRAM целиком — параллельность только мешает
   temperature: 0.1,
+  translationReasoning: "none",
+  summaryReasoning: "none",
   systemPrompt: "", // пусто — встроенный промпт из prompt.js
 });
+
+export const REASONING_LEVELS = Object.freeze(["none", "low", "high", "xhigh"]);
+export const REASONING_KEYS = Object.freeze(["translationReasoning", "summaryReasoning"]);
 
 // Диапазоны числовых настроек: для полей на странице настроек и от мусора в storage.
 export const LIMITS = Object.freeze({
@@ -54,6 +59,9 @@ export function clampNumbers(values, defaults, limits) {
 
 function sanitize(values) {
   const next = clampNumbers(values, DEFAULTS, LIMITS);
+  for (const key of REASONING_KEYS) {
+    if (key in next && !REASONING_LEVELS.includes(next[key])) next[key] = DEFAULTS[key];
+  }
   if ("llamaUrl" in next) next.llamaUrl = normalizeLlamaUrl(next.llamaUrl) || DEFAULTS.llamaUrl;
   if ("llamaApiKey" in next) next.llamaApiKey = typeof next.llamaApiKey === "string" ? next.llamaApiKey.trim() : "";
   if ("targetLang" in next && !isKnownLanguage(next.targetLang)) next.targetLang = DEFAULTS.targetLang;

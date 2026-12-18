@@ -11,7 +11,7 @@
   const MAX_SPARE = 1000;
   const MAX_MEMO = 5000;
   // От этих настроек зависит перевод: сменились — запомненные переводы не годятся.
-  const TRANSLATION_KEYS = ["targetLang", "model", "systemPrompt"];
+  const TRANSLATION_KEYS = ["targetLang", "model", "systemPrompt", "translationReasoning"];
 
   let active = false;
   // { lang }, с которым включён перевод (pageConfig в background)
