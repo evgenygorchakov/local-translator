@@ -1,18 +1,10 @@
-import "../../shared/theme.js";
 import "../config.js";
 
 export const CONFIG = globalThis.__ollamaTranslator.textWorkspaceConfig;
-export const DEFAULTS = Object.freeze({
-  [CONFIG.enabledKey]: false,
-  [CONFIG.colorKey]: CONFIG.defaultColor,
-});
 
-export async function getWorkspaceSettings() {
-  const stored = await chrome.storage.local.get(DEFAULTS);
-  return {
-    [CONFIG.enabledKey]: stored[CONFIG.enabledKey] === true,
-    [CONFIG.colorKey]: CONFIG.color(stored[CONFIG.colorKey]).id,
-  };
+export async function isWorkspaceEnabled() {
+  const stored = await chrome.storage.local.get(CONFIG.enabledKey);
+  return stored[CONFIG.enabledKey] === true;
 }
 
 export async function setWorkspaceEnabled(enabled) {

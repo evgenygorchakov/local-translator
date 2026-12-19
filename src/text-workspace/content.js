@@ -8,7 +8,6 @@
   const POINTER_GAP = 12;
   let disposed = false;
   let enabled = false;
-  let color = config.color(config.defaultColor);
   let settingsVersion = 0;
   let current = null;
   let dragging = false;
@@ -36,11 +35,6 @@
     node.setAttribute("aria-label", label);
     node.addEventListener("click", action);
     return node;
-  }
-
-  function applyColor(box) {
-    box.style.setProperty("--accent-fill", color.fill);
-    box.style.setProperty("--accent-ink", color.ink);
   }
 
   function sameSelection(a, b) {
@@ -358,7 +352,6 @@
       previousFocus: document.activeElement, hoverTimer: 0,
     };
     const box = element("div", "workspace");
-    applyColor(box);
     const trigger = button("trigger", "", "Ask about selection (Alt+Enter)", () => expand(state, true));
     trigger.append(element("span", "spark", "✦"), element("span", "", "Ask"));
     trigger.setAttribute("aria-haspopup", "dialog");
@@ -498,25 +491,19 @@
   }
 
   function settingsChanged(changes, area) {
-    if (area !== "local" || ![config.enabledKey, config.colorKey].some((key) => key in changes)) return;
-    if (config.enabledKey in changes && changes[config.enabledKey].newValue !== true) {
-      dispose();
-      return;
-    }
-    void refreshSettings();
+    if (area !== "local" || !(config.enabledKey in changes)) return;
+    ++settingsVersion;
+    enabled = changes[config.enabledKey].newValue === true;
+    if (!enabled) dispose();
   }
 
   async function refreshSettings() {
     const version = ++settingsVersion;
     try {
-      const stored = await chrome.storage.local.get({
-        [config.enabledKey]: false, [config.colorKey]: config.defaultColor,
-      });
+      const stored = await chrome.storage.local.get(config.enabledKey);
       if (disposed || version !== settingsVersion) return;
       enabled = stored[config.enabledKey] === true;
-      color = config.color(stored[config.colorKey]);
-      if (!enabled) { dispose(); return; }
-      if (current) applyColor(current.box);
+      if (!enabled) dispose();
     } catch { dispose(); }
   }
 

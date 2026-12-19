@@ -3,21 +3,10 @@
   const ns = (globalThis.__ollamaTranslator ??= {});
   if (ns.uiTheme) return;
 
-  const colors = Object.freeze([
-    { id: "orange", label: "Orange", fill: "#f76b4f", ink: "#a8321b" },
-    { id: "amber", label: "Amber", fill: "#e8ac26", ink: "#805500" },
-    { id: "green", label: "Green", fill: "#51b879", ink: "#216d3f" },
-    { id: "teal", label: "Teal", fill: "#38b8ae", ink: "#176b65" },
-    { id: "blue", label: "Blue", fill: "#71a5f8", ink: "#2458a8" },
-    { id: "violet", label: "Violet", fill: "#b08af0", ink: "#6734a6" },
-    { id: "rose", label: "Rose", fill: "#ed85ae", ink: "#9b2856" },
-  ].map(Object.freeze));
-  const color = (value) => colors.find(({ id }) => id === value) ?? colors[0];
-  const colorKey = "textWorkspaceColor";
-  const BASE = `
+  const CSS = `
     :root, :host {
       --bg: #fff; --fg: #27272a; --muted: #54545b; --line: #dedee3;
-      --surface: #f4f4f6; --accent: var(--accent-ink); --error: #c12f4b;
+      --surface: #f4f4f6; --accent: #2458a8; --accent-fill: #71a5f8; --error: #c12f4b;
       --ok: #216d3f; --warn: #805500; --hint-bg: #fff6e3;
       --tint: color-mix(in srgb, var(--accent-fill) 12%, var(--bg));
       --button-fg: #231f20;
@@ -54,28 +43,13 @@
   `;
 
   let sheet = null;
-  function render(selected) {
-    sheet.replaceSync(`${BASE}
-      :root, :host { --accent-fill: ${selected.fill}; --accent-ink: ${selected.ink}; }`);
-  }
-
   function attach(root) {
     if (!sheet) {
       sheet = new CSSStyleSheet();
-      render(colors[0]);
-      // Первое чтение не должно затирать более свежее изменение цвета.
-      let colorChanged = false;
-      chrome.storage.onChanged.addListener((changes, area) => {
-        if (area !== "local" || !(colorKey in changes)) return;
-        colorChanged = true;
-        render(color(changes[colorKey].newValue));
-      });
-      chrome.storage.local.get({ [colorKey]: colors[0].id }).then((stored) => {
-        if (!colorChanged) render(color(stored[colorKey]));
-      }).catch(() => { /* После перезагрузки расширения остаётся тема по умолчанию. */ });
+      sheet.replaceSync(CSS);
     }
     if (!root.adoptedStyleSheets.includes(sheet)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
   }
 
-  ns.uiTheme = Object.freeze({ colors, color, attach });
+  ns.uiTheme = Object.freeze({ attach });
 })();

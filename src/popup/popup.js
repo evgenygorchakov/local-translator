@@ -3,7 +3,7 @@ import { ErrorCode, getVersion, listModels } from "../lib/llama.js";
 import { modelOptions } from "../lib/model-options.js";
 import { getPageState } from "../lib/tabs.js";
 import { contextKeys, readContextState } from "../lib/model-context.js";
-import { CONFIG, getWorkspaceSettings, setWorkspaceEnabled } from "../text-workspace/lib/settings.js";
+import { CONFIG, isWorkspaceEnabled, setWorkspaceEnabled } from "../text-workspace/lib/settings.js";
 import "../shared/context-usage.js";
 
 const $ = (id) => document.getElementById(id);
@@ -67,7 +67,7 @@ els.workspaceEnabled.addEventListener("change", async () => {
   try {
     await setWorkspaceEnabled(els.workspaceEnabled.checked);
   } catch (err) {
-    els.workspaceEnabled.checked = (await getWorkspaceSettings())[CONFIG.enabledKey];
+    els.workspaceEnabled.checked = await isWorkspaceEnabled();
     els.workspaceError.textContent = err.message;
     els.workspaceError.hidden = false;
   } finally {
@@ -283,7 +283,7 @@ els.stop.addEventListener("click", stopAll);
 els.resetContext.addEventListener("click", resetContext);
 els.options.addEventListener("click", () => chrome.runtime.openOptionsPage());
 
-els.workspaceEnabled.checked = (await getWorkspaceSettings())[CONFIG.enabledKey];
+els.workspaceEnabled.checked = await isWorkspaceEnabled();
 els.workspaceEnabled.disabled = false;
 settings = await getSettings();
 [{ id: tabId }] = await chrome.tabs.query({ active: true, currentWindow: true });

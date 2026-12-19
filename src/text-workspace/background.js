@@ -1,6 +1,6 @@
-// Независимый модуль. Скрипты регистрируются только после включения в настройках.
+// Независимый модуль. Скрипты регистрируются только после включения Show Ask в popup.
 // Один порт — один запрос, история живёт в панели и не попадает в storage.
-import { CONFIG, getWorkspaceSettings } from "./lib/settings.js";
+import { CONFIG, isWorkspaceEnabled } from "./lib/settings.js";
 import { buildRequest, readQuestion } from "./lib/prompt.js";
 import { getSettings } from "../lib/settings.js";
 import { ErrorCode, LlamaError, abortedError } from "../lib/llama.js";
@@ -41,8 +41,7 @@ registerQueue(() => [...jobs.values()].filter((job) => job.queued).length);
 
 async function answer(job, msg) {
   const input = readQuestion(msg);
-  const workspace = await getWorkspaceSettings();
-  if (!workspace[CONFIG.enabledKey]) throw new Error("Text workspace is disabled in Settings.");
+  if (!(await isWorkspaceEnabled())) throw new Error("Turn on Show Ask in the extension popup.");
   const settings = await getSettings();
   const { summarySearxngUrl: searxngUrl } = await getWebSettings();
   const signal = job.controller.signal;
@@ -168,8 +167,7 @@ const syncInBackground = () => {
 };
 
 async function syncScripts() {
-  const settings = await getWorkspaceSettings();
-  let enabled = settings[CONFIG.enabledKey];
+  let enabled = await isWorkspaceEnabled();
   if (enabled && !(await chrome.permissions.contains({ origins: CONFIG.origins }))) {
     enabled = false;
     await chrome.storage.local.set({ [CONFIG.enabledKey]: false });

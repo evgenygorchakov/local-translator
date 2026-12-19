@@ -11,8 +11,8 @@ sends and clears.
 
 ## Settings
 
-The popup saves model changes immediately. Most Settings fields apply when you press
-**Save**. Changes to the Text workspace switch and the main color apply immediately.
+The popup saves changes to the model and **Show Ask** immediately. On the Settings
+page, press **Save** to apply your changes.
 
 ### Connect to llama.cpp
 
@@ -43,7 +43,7 @@ and rewrites, unless the question explicitly requests another language. YouTube 
 always uses Russian.
 
 If you upgraded from the Ollama version, Local Translator resets the server address and model.
-Your language, prompts, appearance, Silero and SearXNG settings carry over. Reload the
+Your language, prompts, Silero and SearXNG settings carry over. Reload the
 extension and open the popup to choose a llama.cpp model.
 
 ### Reasoning
@@ -88,7 +88,7 @@ use **Reset context** in the extension popup.
 ## Text workspace
 
 Work with a selected passage without opening a separate page conversation. Select
-**Show Ask** in the extension popup or Settings and grant website access when
+**Show Ask** in the extension popup and grant website access when
 the browser asks. The switch is off by default and applies immediately to open and future
 HTTP(S) pages.
 
@@ -120,9 +120,8 @@ closing also cancel an in-progress search. Reset keeps the selection for a new c
 
 ### Appearance and supported pages
 
-**Main color** offers seven colors, with orange as the default. Changes save immediately
-and apply across the popup, settings, translation, summary and dubbing panels, including
-panels already open. Animations respect reduced-motion preferences.
+The extension uses blue accents in both light and dark mode. Animations respect
+reduced-motion preferences.
 
 The automatic button works on ordinary page text, not form fields or editable areas.
 Browser internal pages, extension stores and the built-in PDF viewer do not allow this UI.

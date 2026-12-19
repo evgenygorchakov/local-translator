@@ -82,7 +82,7 @@ If you use a different server address or your server requires an API key, enter 
 | Translate a page or restore the original | **Alt+Shift+T** |
 | Summarize the current article or video captions | **Summary** in the popup, then **Short** or **Detailed** |
 | Ask about a source | **Ask → Ask about the page…** on an article. On YouTube the panel uses the video captions. |
-| Ask about a passage | **Show Ask** in the popup or Settings, then allow website access. Select text and hover over **✦ Ask**. [Text workspace controls](docs/usage.md#text-workspace) |
+| Ask about a passage | Turn on **Show Ask** in the popup and allow website access. Select text and hover over **✦ Ask**. [Text workspace controls](docs/usage.md#text-workspace) |
 | Look up current information | Configure SearXNG, then ask in **Ask freely…** or Text workspace. [Web search setup](docs/usage.md#web-search) |
 | Listen to a video in Russian | Start Silero, open a YouTube video with captions and click **Translate** in the player. [Dubbing setup](docs/usage.md#youtube-dubbing) |
 | Clear a conversation | **Reset** in its panel, or **Reset context** in the popup to clear conversations across tabs. [What gets cleared](docs/usage.md#reset-without-losing-the-source) |
