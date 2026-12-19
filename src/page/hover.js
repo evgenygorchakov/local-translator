@@ -1,7 +1,7 @@
 // Оригинал при наведении: указатель задержался на переведённом ряду — над рядом всплывает
 // исходный текст, а сам ряд подсвечивается. Только у рядов, где перевод встал на место оригинала:
-// у перевода под оригиналом и у ⚠ оригинал и так на странице. Подсказка указатель не ловит, так
-// что ссылки и кнопки под ней не закрывает. Включает и выключает content.js вместе с переводом.
+// у перевода под оригиналом и у ⚠ оригинал и так на странице. В подсказке можно выделить
+// и скопировать оригинал. Включает и выключает её content.js вместе с переводом.
 (() => {
   const ns = (window.__ollamaTranslator ??= {});
   const { render, segment, shadowHost } = ns;
@@ -16,13 +16,13 @@
   const LINE_HEIGHT = 20; // строка подсказки, px
   const HIGHLIGHT = "ot-original"; // ::highlight в content.css
 
-  // Длинный оригинал обрезаем многоточием: строк — сколько влезет в полэкрана (show).
   const STYLE = `
     :host { all: initial; }
     .tip {
       box-sizing: border-box;
       width: max-content; max-width: min(560px, calc(100vw - ${2 * MARGIN}px));
-      display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden;
+      max-height: 50vh; overflow: auto; overscroll-behavior: contain;
+      user-select: text; cursor: text;
       padding: 9px 11px;
       background: var(--bg); color: var(--fg);
       border: 1px solid var(--border); border-radius: 9px;
@@ -43,6 +43,8 @@
   let scrollFrame = 0;
   let scrollRoots = []; // теневые корни над рядом с подсказкой
   let pointer = null; // { x, y }; null — указатель вне окна
+  let overTip = false;
+  let pinned = false; // выделяют или уже выделили текст оригинала
 
   // Ряд — его текстовые узлы, а не всё от первого до последнего: между ними может стоять
   // вынесенное из потока (выпадающее меню в ссылке, плавающая картинка), а это другие ряды.
@@ -115,7 +117,7 @@
       "ot-original-tip",
       // слоем ниже пузыря перевода выделенного: его не закроет
       "position:fixed!important;z-index:2147483646!important;display:block!important;" +
-        "margin:0!important;padding:0!important;pointer-events:none!important;",
+        "margin:0!important;padding:0!important;pointer-events:auto!important;",
       STYLE,
     );
     const tip = document.createElement("div");
@@ -151,9 +153,10 @@
       return;
     }
     ui ??= build();
-    ui.tip.textContent = original;
-    const lines = Math.max(1, Math.floor(window.innerHeight / 2 / LINE_HEIGHT));
-    ui.tip.style.setProperty("-webkit-line-clamp", String(lines));
+    if (shown !== seg || ui.tip.textContent !== original) {
+      ui.tip.textContent = original;
+      ui.tip.scrollTop = 0;
+    }
     if (!ui.host.isConnected) document.documentElement.append(ui.host);
     shown = seg;
     const ranges = rangesOf(seg);
@@ -166,6 +169,7 @@
   function hide() {
     if (!shown) return;
     shown = null;
+    overTip = pinned = false;
     ui.host.remove();
     CSS.highlights.delete(HIGHLIGHT);
     watchScroll([]);
@@ -175,6 +179,7 @@
   // Пока указатель на том же ряду, таймер не перезапускаем.
   function check() {
     frame = 0;
+    if (overTip) return;
     const row = rowAt(pointer);
     if (row === candidate) return;
     candidate = row;
@@ -188,23 +193,51 @@
     }, shown ? SWITCH_DELAY_MS : SHOW_DELAY_MS);
   }
 
+  // Вне закрытого shadow root цель события — хост. Отменяем отложенное переключение
+  // сразу при входе: по пути к подсказке указатель мог пересечь другой ряд.
+  function enterTip() {
+    overTip = true;
+    candidate = shown;
+    clearTimeout(timer);
+  }
+
   function onPointerMove(e) {
     // тянут выделение или что-то перетаскивают — подсказка мешала бы
-    if (e.pointerType !== "mouse" || e.buttons) return;
+    if (e.pointerType !== "mouse" || e.buttons || pinned) return;
+    if (e.target === ui?.host) return enterTip();
+    overTip = false;
     pointer = { x: e.clientX, y: e.clientY };
     frame ||= requestAnimationFrame(check);
   }
 
   // указатель ушёл из окна или во фрейм
   function onPointerOut(e) {
-    if (e.relatedTarget || e.pointerType !== "mouse") return;
+    if (e.relatedTarget || e.pointerType !== "mouse" || pinned) return;
+    overTip = false;
     pointer = null;
     frame ||= requestAnimationFrame(check);
   }
 
-  // Клик (по ссылке, начало выделения) и Esc прячут подсказку. Ряд под указателем остаётся
+  function onPointerDown(e) {
+    if (e.target !== ui?.host) return dismiss();
+    enterTip();
+    // Без захвата Chrome сбрасывает выделение, когда мышь выходит из shadow root.
+    if (e.button === 0) ui.tip.setPointerCapture(e.pointerId);
+    pinned = true;
+  }
+
+  // Если выделение закончили за краем подсказки, даём его скопировать и там.
+  function onPointerUp(e) {
+    if (!pinned) return;
+    pinned = Boolean(window.getSelection()?.toString());
+    onPointerMove(e);
+  }
+
+  // Клик вне подсказки и Esc прячут её. Ряд под указателем остаётся
   // candidate, так что снова она покажется, только когда указатель уйдёт с него и вернётся.
   function dismiss() {
+    cancelAnimationFrame(frame);
+    frame = 0;
     clearTimeout(timer);
     hide();
   }
@@ -242,6 +275,10 @@
   // указатель уже перешёл на другой ряд и ждёт его подсказку, этот переход не обрываем.
   function refresh() {
     if (!shown) return;
+    if (overTip) {
+      if (!render.isReplaced(shown)) reset();
+      return;
+    }
     const row = rowAt(pointer);
     if (row === shown) show(shown);
     else if (row && row === candidate) hide();
@@ -253,7 +290,9 @@
     rowsOf = rows;
     document.addEventListener("pointermove", onPointerMove, { capture: true, passive: true });
     document.addEventListener("pointerout", onPointerOut, { capture: true, passive: true });
-    document.addEventListener("pointerdown", dismiss, { capture: true, passive: true });
+    document.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
+    document.addEventListener("pointerup", onPointerUp, { capture: true, passive: true });
+    document.addEventListener("pointercancel", dismiss, true);
     document.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
     window.addEventListener("resize", reset, { passive: true });
@@ -269,7 +308,9 @@
     pointer = null;
     document.removeEventListener("pointermove", onPointerMove, true);
     document.removeEventListener("pointerout", onPointerOut, true);
-    document.removeEventListener("pointerdown", dismiss, true);
+    document.removeEventListener("pointerdown", onPointerDown, true);
+    document.removeEventListener("pointerup", onPointerUp, true);
+    document.removeEventListener("pointercancel", dismiss, true);
     document.removeEventListener("keydown", onKeyDown, true);
     document.removeEventListener("scroll", onScroll, true);
     window.removeEventListener("resize", reset);
