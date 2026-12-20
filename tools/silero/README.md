@@ -1,89 +1,144 @@
-# Silero — speech synthesis for video dubbing
+# Silero for YouTube dubbing
 
-Silero `v5_6_ru` HTTP server on `http://127.0.0.1:5011`: 5 Russian voices, stress is placed by
-the model itself. The extension uses it to voice translated YouTube captions. No GPU needed: on
-CPU a phrase takes about 0.1–0.2 s, and the server doesn't compete with llama.cpp for VRAM.
+This optional speech server reads translated YouTube captions aloud in Russian.
+Local Translator sends captions to llama.cpp for translation and the translated lines
+to Silero for speech. You only need Silero for dubbing.
 
-`server.py` and `requirements.txt` are a copy of `sup/optional/voice/silero`. Keep them
-identical: a change in one goes into the other.
+- **Local synthesis.** The server runs on the CPU and listens on `http://127.0.0.1:5011`.
+- **Five voices.** The default model `v5_6_ru` provides `aidar`, `baya`, `eugene`,
+  `kseniya` and `xenia`. Preview them in the extension’s settings.
+- **First launch.** Allow time for the model download. Keep the server running while
+  you watch videos.
 
-| Request | Response |
-|---|---|
-| `POST /synthesize` `{"text", "voice"?, "rate"?}` | WAV, 48 kHz, mono. 204 — no words in the text. 404 — unknown voice or rate |
-| `GET /voices` | `{"voices", "default", "rates", "default_rate"}` |
-| `GET /health` | `{"model", "voices", "device", …}` |
-
-`rate`: `x-slow` (×0.5), `slow` (×0.8), `medium` (×1), `fast` (×1.2), `x-fast` (×1.5).
+[Linux](#linux) · [Windows](#windows) · [Model downloads](#model-downloads) · [Try dubbing](#try-dubbing) ·
+[Windows autostart](#windows-autostart) · [Server settings](#server-settings)
 
 ## Linux
 
-Installed as a systemd user service following `sup/optional/voice/README.md`. It listens on the
-same port 5011, so the extension needs no configuration.
+Install Python 3 with `venv` and `pip` support. From the repository root, create a
+virtual environment and install the CPU version of PyTorch before the other packages.
+
+```sh
+cd tools/silero
+python3 -m venv .venv
+.venv/bin/python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python server.py
+```
+
+Wait for `Running on http://127.0.0.1:5011`, then [try dubbing](#try-dubbing).
+Press **Ctrl+C** to stop. On subsequent runs, use just `.venv/bin/python server.py`
+from this directory.
 
 ## Windows
 
-Requires [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`). Downloads about
-280 MB: torch ~120 MB, model ~141 MB. In PowerShell from this folder:
+Install [uv](https://docs.astral.sh/uv/) with `winget install astral-sh.uv`.
+Open a new PowerShell window at the repository root and run the following commands.
 
 ```powershell
+Set-Location tools\silero
 uv venv --python 3.12 .venv
 uv pip install --python .venv\Scripts\python.exe torch --index-url https://download.pytorch.org/whl/cpu
 uv pip install --python .venv\Scripts\python.exe -r requirements.txt
+.\start-silero.cmd
 ```
 
-torch is installed from the PyTorch CPU index so it comes without CUDA and is smaller.
+Wait for `Running on http://127.0.0.1:5011`, then [try dubbing](#try-dubbing).
+Press **Ctrl+C** or close the window to stop. Next time, double-click
+[start-silero.cmd](start-silero.cmd). It checks the health endpoint first and
+skips startup if a server is already responding.
 
-**Start:** double-click `start-silero.cmd`. The server runs in its own window; close the window
-or press Ctrl+C to stop it. On first start the model is downloaded into `.venv`
-(`site-packages\silero\model\`), later starts take a few seconds. The server is ready once the
-window shows `Running on http://127.0.0.1:5011`. If something already answers on port 5011
-(another window, the autostart task or WSL), the script says so and doesn't start a second server.
+## Model downloads
 
-**Autostart (optional)** at Windows sign-in, without a window:
+On first launch, Silero downloads `latest_silero_models.yml` from GitHub and
+`v5_6_ru.pt` from `models.silero.ai`. If the download times out or the TLS connection
+closes early, check access to those hosts and restart the server.
+
+If you already have a trusted copy of the same model from another Silero installation,
+you can reuse it. With the server stopped, copy `v5_6_ru.pt` into the appropriate
+directory, creating the `model` folder if necessary.
+
+- **Linux** uses `.venv/lib/python3.X/site-packages/silero/model/`. Replace `3.X` with
+  your Python version, such as `3.14`.
+- **Windows** uses `.venv\Lib\site-packages\silero\model\`.
+
+The server still needs the model list in `tools/silero`. If GitHub is also unavailable,
+copy `latest_silero_models.yml` from the same installation, then restart the server.
+
+## Try dubbing
+
+1. Open [the health endpoint](http://127.0.0.1:5011/health) in your browser.
+   Look for `"model": "v5_6_ru"` and `"voices": 5`.
+2. In Local Translator, open **Settings → Video dubbing**. Click **Check**, choose
+   a **Voice**, click **Listen** to preview it and click **Save**.
+3. With [llama.cpp running](../../README.md#get-started), open a YouTube video
+   with captions and click **Translate** in the player. The adjacent menu controls
+   original audio volume, speech speed-up and Russian subtitles.
+
+## Windows autostart
+
+To start Silero at sign-in without a window, run this once from `tools\silero`
+in PowerShell. It creates the **Silero TTS** scheduled task and starts the server.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install-autostart.ps1
 ```
 
-The script creates the "Silero TTS" Task Scheduler task and starts the server. The task runs
-`silero-serve.cmd` via `conhost --headless`, so there is no window and output goes to the log.
-`pythonw` is worse here: it has no stdout, and the model's first-start output is lost.
-
-## Management
+The task runs [silero-serve.cmd](silero-serve.cmd) and rewrites `silero.log` on
+each start. Use these commands individually from the same directory.
 
 ```powershell
-curl.exe -s http://127.0.0.1:5011/health               # is the server up
+# Follow the log
+Get-Content .\silero.log -Wait
+
+# Stop this environment’s Python server
+Get-Process python | Where-Object { $_.Path -like "$PWD\.venv\*" } | Stop-Process
+
+# Start the task again
+Start-ScheduledTask "Silero TTS"
+
+# Stop the server and remove the task
+powershell -ExecutionPolicy Bypass -File .\install-autostart.ps1 -Remove
 ```
 
-With autostart (`start-silero.cmd` prints to its window instead of the log):
+### When WSL is running
+
+If you run Silero in both WSL and Windows, requests to port 5011 may reach the
+other instance. The scheduled task skips the manual launcher’s port check.
+Check [the active model and default rate](http://127.0.0.1:5011/health), then
+identify the listener in PowerShell.
 
 ```powershell
-Get-Content .\silero.log -Wait                         # log (rewritten on every start)
-Start-ScheduledTask "Silero TTS"                       # start
-Get-Process python | ? Path -like "$PWD\.venv\*" | Stop-Process   # stop
-powershell -ExecutionPolicy Bypass -File .\install-autostart.ps1 -Remove   # remove autostart
+Get-NetTCPConnection -LocalPort 5011 -State Listen | Select-Object LocalAddress, OwningProcess
 ```
 
-Default voice, port and the rest are set by `SILERO_*` variables, listed with defaults at the
-top of `server.py`. Set them in `start-silero.cmd` and `silero-serve.cmd` with a line like
-`set SILERO_VOICE=baya`. Port 5011 is also in the `start-silero.cmd` check and in the extension's
-manifest permissions.
+If `wslrelay.exe` owns the port, check the server inside WSL. Keep one instance
+running on that port. If `default_rate` is missing, restart with the current
+[server.py](server.py) to enable speech rate changes.
 
-Update packages: `uv pip install --python .venv\Scripts\python.exe -U -r requirements.txt`.
-Uninstall: remove autostart if it's set up, then delete `.venv`.
+## Server settings
 
-## When WSL is running
+[server.py](server.py) lists the `SILERO_*` environment variables and their defaults.
+For example, to change the default voice on Linux, run
+`SILERO_VOICE=baya .venv/bin/python server.py`. On Windows, add `set SILERO_VOICE=baya`
+before the Python command in the launcher you use. Restart the server after changes.
 
-WSL forwards ports from Linux to Windows. If WSL runs its own Silero on 5011 (the systemd
-service from `sup`), `wslrelay.exe` takes port 5011 on Windows. Which one gets the port depends
-on what started first: WSL or the Windows server. `start-silero.cmd` checks the port and won't
-start if WSL already answers on it; the "Silero TTS" task doesn't check.
+If you set `SILERO_PORT`, update **Silero address** in the extension and the port
+in the Windows launcher’s health check.
 
-- The Windows server started second doesn't fail: Flask on Windows binds to a busy port anyway,
-  but requests go to whoever was first.
-- While `wslrelay` holds the port, the extension talks to the Silero in WSL. If that one runs an
-  old `server.py` without rates (no `default_rate` in `/health`), speech rate doesn't change.
-  Fix: copy `server.py` from `sup/optional/voice/silero` to `~/.local/share/silero/` and run
-  `systemctl --user restart silero`.
-- To see who holds the port: `Get-NetTCPConnection -LocalPort 5011 -State Listen`, then look up
-  the process by `OwningProcess`.
+| Request | Response |
+| --- | --- |
+| `GET /health` | Model, voice count, default voice and rate, device, language, sample rate and accentor status. |
+| `GET /voices` | Voice names and rates with their defaults. |
+| `POST /synthesize` | Send JSON such as `{"text":"Привет!","voice":"aidar","rate":"medium"}`. Returns mono WAV at 48 kHz by default, HTTP 204 for no words or HTTP 404 for an unknown voice or rate. |
+
+Both `voice` and `rate` are optional. Available rates are `x-slow`, `slow`,
+`medium`, `fast` and `x-fast`.
+
+To update the Windows packages, run
+`uv pip install --python .venv\Scripts\python.exe -U -r requirements.txt`.
+To uninstall, stop the server, remove any scheduled task and delete the `.venv`
+directory in `tools/silero`.
+
+**Maintainers.** Keep `server.py` and `requirements.txt` in sync with their copies
+in `sup/optional/voice/silero` when maintaining both projects.
