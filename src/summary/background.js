@@ -75,6 +75,7 @@ const PANEL_SCRIPTS = [
   "src/shared/keepalive-port.js",
   "src/shared/theme.js",
   "src/shared/shadow-host.js",
+  "src/shared/window-controls.js",
   "src/shared/clipboard.js",
   "src/shared/context-usage.js",
   "src/summary/lib/format.js",

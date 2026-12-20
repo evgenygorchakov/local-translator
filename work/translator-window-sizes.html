@@ -1,0 +1,183 @@
+<style>
+  #lt-sizes .lt-stage {
+    --paper:light-dark(#fff,#232326); --ink:light-dark(#27272a,#f7f7fa);
+    --dim:light-dark(#54545b,#c4c4cc); --edge:light-dark(#dedee3,#444449);
+    --soft:light-dark(#f4f4f6,#2f2f33); --blue:light-dark(#71a5f8,#71a5f8);
+    --link:light-dark(#2458a8,#a0c5ff); --tint:light-dark(#eef4ff,#30394a);
+    display:flex; flex-direction:column; align-items:center; gap:10px;
+    padding:14px 10px 6px; min-height:472px;
+    font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  #lt-sizes .lt-stage[hidden] {display:none}
+  #lt-sizes .lt-stage * {box-sizing:border-box}
+  #lt-sizes .lt-window {
+    position:relative; flex:none; max-width:100%; background:var(--paper); color:var(--ink);
+    border-radius:12px; border:1px solid var(--edge);
+    box-shadow:0 6px 20px light-dark(#0001,#0004),0 1px 3px light-dark(#0001,#0003);
+  }
+  #lt-sizes .lt-popup {width:540px; padding:16px; display:grid; gap:12px; grid-template-columns:minmax(0,1fr)}
+  #lt-sizes .lt-row {display:flex; align-items:center; gap:8px}
+  #lt-sizes .lt-grow {flex:1; min-width:0}
+  #lt-sizes .lt-window :is(button,input,textarea,select) {margin:0; color:inherit; font:inherit}
+  #lt-sizes .lt-window :is(button,select,textarea) {border:1px solid var(--edge); border-radius:8px; background:var(--paper); padding:6px 8px}
+  #lt-sizes .lt-window button {display:inline-flex; align-items:center; justify-content:center; gap:4px; white-space:nowrap}
+  #lt-sizes .lt-window .lt-icon {border:0; padding:4px; width:28px; height:28px}
+  #lt-sizes .lt-window .lt-small {font-size:11px; color:var(--dim)}
+  #lt-sizes .lt-window .lt-link {border:0; padding:2px; color:var(--link); font-size:12px}
+  #lt-sizes .lt-window button:enabled:hover {background:var(--soft)}
+  #lt-sizes .lt-window svg {width:16px; height:16px}
+  #lt-sizes .lt-window label {font-size:12px}
+  #lt-sizes .lt-window .lt-switch {appearance:none; width:28px; height:16px; border-radius:9px; background:var(--dim); padding:2px}
+  #lt-sizes .lt-switch:before {content:""; display:block; width:12px; height:12px; border-radius:50%; background:var(--paper)}
+  #lt-sizes .lt-switch:checked {background:var(--blue)}
+  #lt-sizes .lt-switch:checked:before {transform:translateX(12px)}
+  #lt-sizes .lt-status {background:var(--soft); border-radius:8px; border:1px solid var(--edge); padding:9px 12px}
+  #lt-sizes .lt-status:before {content:""; width:7px; height:7px; border-radius:50%; background:light-dark(#216d3f,#8bdaa8)}
+  #lt-sizes .lt-window .lt-prompt {display:block; width:100%; height:100px; min-height:60px; max-height:190px; resize:vertical; margin-top:5px}
+  #lt-sizes .lt-window .lt-action {font-weight:600; padding:9px 12px}
+  #lt-sizes .lt-window .lt-primary {background:var(--blue); color:light-dark(#231f20,#231f20); border-color:transparent}
+  #lt-sizes .lt-window .lt-wide {margin-left:auto}
+  #lt-sizes .lt-window .lt-grip {position:absolute; bottom:0; right:0; width:21px; height:21px; padding:0; border:none; background:transparent; touch-action:none; cursor:nwse-resize; color:var(--dim)}
+  #lt-sizes .lt-grip:after {content:""; width:12px; height:12px; background:repeating-linear-gradient(135deg,transparent 0 2px,currentColor 2px 3px); clip-path:polygon(100% 10%,100% 100%,10% 100%)}
+  #lt-sizes .lt-popup .lt-grip {right:auto; left:0; transform:scaleX(-1); cursor:ew-resize}
+  #lt-sizes .lt-ask {width:600px; height:408px; display:flex; flex-direction:column}
+  #lt-sizes .lt-top {padding:8px 12px; color:var(--dim)}
+  #lt-sizes .lt-thread {overflow:auto; padding:0 12px; overscroll-behavior:contain}
+  #lt-sizes .lt-question {padding:8px 10px; margin:0 0 10px 24px; background:var(--tint); border-radius:9px 9px 3px 9px}
+  #lt-sizes .lt-thread p {margin:0 0 10px}
+  #lt-sizes .lt-compose {margin:10px 12px; padding:6px; border:1px solid var(--edge); border-radius:9px}
+  #lt-sizes .lt-compose input {background:transparent; border:none; padding:4px}
+  #lt-sizes .lt-compose button {width:28px; height:28px}
+  #lt-sizes .lt-context {padding:8px 20px 10px 12px; border-top:1px solid var(--edge); color:var(--dim); font-size:10px}
+  #lt-sizes .lt-context:after {content:""; display:block; margin-top:5px; height:3px; background:linear-gradient(to right,var(--blue) 23%,var(--edge) 23%)}
+  #lt-sizes .lt-size {font-size:12px; font-variant-numeric:tabular-nums; color:var(--dim); background:var(--paper); padding:2px 8px; border-radius:6px}
+</style>
+<div id="lt-sizes" class="viz-carousel viz-dotted-background" aria-label="Размер окон Local Translator" data-previous-label="Назад" data-next-label="Дальше">
+  <section class="lt-stage" data-variant="Translate page">
+    <div class="lt-window lt-popup" aria-label="Окно расширения">
+      <div class="lt-row">
+        <label class="lt-row lt-grow"><input class="lt-switch" type="checkbox" role="switch" checked>Show Ask</label>
+        <button class="lt-icon lt-wide" aria-label="Изменить ширину" data-tooltip="Изменить ширину"><i data-lucide="move-horizontal" aria-hidden="true"></i></button>
+        <span class="lt-row" aria-label="Settings"><i data-lucide="settings" aria-hidden="true"></i></span>
+      </div>
+      <div class="lt-row lt-status">OK</div>
+      <div class="lt-row">
+        <select class="lt-grow" aria-label="Model"><option>Qwen3-8B-Q4_K_M</option><option>Qwen3-14B</option></select>
+        <i data-lucide="refresh-cw" aria-hidden="true"></i>
+        <button class="lt-small" disabled>Reset context</button>
+      </div>
+      <div>
+        <div class="lt-row">
+          <label class="lt-grow" for="lt-edit">Translation instructions</label>
+          <button class="lt-link lt-reset"><i data-lucide="rotate-ccw" aria-hidden="true"></i>Reset</button>
+        </div>
+        <textarea id="lt-edit" class="lt-prompt" spellcheck="false">Translate naturally, preserving the original meaning and tone.
+
+Не переводи названия функций и библиотек. Обращайся к читателю на «ты». Для технических терминов при первом упоминании укажи оригинал в скобках.</textarea>
+      </div>
+      <button class="lt-action lt-primary" disabled>Translate page</button>
+      <div class="lt-row"><button class="lt-action lt-grow" disabled>Summary</button><button class="lt-action lt-grow" disabled>Ask</button></div>
+      <button class="lt-grip" aria-label="Ширина окна, стрелки влево и вправо"></button>
+    </div>
+    <output class="lt-size"></output>
+  </section>
+  <section class="lt-stage" data-variant="Show Ask" hidden>
+    <div class="lt-window lt-ask" aria-label="Окно у выделенного текста">
+      <div class="lt-row lt-top">
+        <i data-lucide="x" aria-hidden="true"></i><span class="lt-small">Reset</span>
+        <button class="lt-icon lt-wide" aria-label="Изменить ширину" data-tooltip="Изменить ширину"><i data-lucide="move-horizontal" aria-hidden="true"></i></button>
+      </div>
+      <div class="lt-thread lt-grow">
+        <div class="lt-question">Почему в этом примере автор использует debounce? Объясни простыми словами и покажи разницу с throttle.</div>
+        <p>Представь поиск по каталогу. Ты набираешь «наушники», а сайт отправляет запрос после каждой буквы. Запросов восемь, хотя тебе нужен только последний результат.</p>
+        <p>С <strong>debounce</strong> сайт ждёт паузу в наборе. Нажал клавишу — отсчёт начался заново. Если между буквами проходит меньше 300 мс, сервер получит один запрос со словом «наушники».</p>
+        <p>С <strong>throttle</strong> сайт обновлял бы результаты прямо во время набора, но не чаще одного раза за 300 мс. Это удобно, например, когда нужно показывать положение бегунка при прокрутке.</p>
+        <p>В этом примере автору важен законченный запрос. Поэтому он выбрал debounce.</p>
+      </div>
+      <div class="lt-row lt-compose">
+        <input class="lt-grow" aria-label="Следующий вопрос" placeholder="Ask a follow-up…">
+        <button class="lt-primary" disabled aria-label="Send"><i data-lucide="arrow-up" aria-hidden="true"></i></button>
+      </div>
+      <div class="lt-context">Context · 1,884 / 8,192 tokens</div>
+      <button class="lt-grip" aria-label="Размер окна, используйте стрелки"></button>
+    </div>
+    <output class="lt-size"></output>
+  </section>
+</div>
+<script>
+(() => {
+  const root = document.getElementById("lt-sizes");
+  const edit = root.querySelector(".lt-prompt");
+  root.querySelector(".lt-reset").onclick = () => {
+    edit.value = "Translate naturally, preserving the original meaning and tone.";
+    edit.focus();
+  };
+  const windows = Array.from(root.querySelectorAll(".lt-window"));
+  const sizes = [{width:540}, {width:600,height:408}];
+  const save = () => window.openai?.setWidgetState?.({modelContent:{popup:sizes[0].width,ask:sizes[1].width,askHeight:sizes[1].height},privateContent:null})?.catch(() => {});
+  const clamp = (x,lo,hi) => Math.round(Math.max(lo,Math.min(x,hi)));
+  const renderers = windows.map((box,index) => {
+    const state = sizes[index], min = index ? 380 : 360, wide = index ? 600 : 540;
+    const grip = box.querySelector(".lt-grip"), toggle = box.querySelector(".lt-wide");
+    const output = box.nextElementSibling;
+    const observe = () => {
+      if (box.offsetWidth) output.textContent = box.offsetWidth + " × " + box.offsetHeight + " px";
+    };
+    const render = () => {
+      state.width = clamp(state.width,min,800);
+      box.style.width = state.width + "px";
+      if (index) {
+        state.height = clamp(state.height,260,560);
+        box.style.height = state.height + "px";
+      }
+      const hint = state.width > min ? "Сузить до " + min + " px" : "Расширить до " + wide + " px";
+      toggle.dataset.tooltip = hint;
+      toggle.setAttribute("aria-label",hint);
+      observe();
+    };
+    new ResizeObserver(observe).observe(box);
+    toggle.onclick = () => {
+      state.width = state.width > min ? min : wide;
+      render();
+      save();
+    };
+    let start;
+    grip.onpointerdown = e => {
+      grip.setPointerCapture(e.pointerId);
+      start = {x:e.clientX,y:e.clientY,w:box.offsetWidth,h:box.offsetHeight};
+    };
+    grip.onpointermove = e => {
+      if (!start) return;
+      state.width = Math.min(box.parentElement.clientWidth-20,start.w + (index ? 2 : -2)*(e.clientX-start.x));
+      if (index) state.height = start.h + e.clientY-start.y;
+      render();
+    };
+    grip.onlostpointercapture = () => {start = null; save()};
+    grip.onkeydown = e => {
+      if (!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)) return;
+      e.preventDefault();
+      if (e.key==="ArrowLeft" || e.key==="ArrowRight") state.width += (index ? 20 : -20)*(e.key==="ArrowRight" ? 1 : -1);
+      else if (index) state.height += e.key==="ArrowUp" ? -20 : 20;
+      render();
+      save();
+    };
+    render();
+    if (globalThis.Tweak) {
+      const tweak = new Tweak({container:box,onChange:render});
+      tweak.addSlider(state,"width",{label:"Ширина",min,max:800,step:10,unit:"px"});
+      if (index) tweak.addSlider(state,"height",{label:"Высота",min:260,max:560,unit:"px"});
+    }
+    return render;
+  });
+  function restore(snapshot) {
+    const m = snapshot?.modelContent;
+    if (!m) return;
+    if (Number.isFinite(m.popup)) sizes[0].width = m.popup;
+    if (Number.isFinite(m.ask)) sizes[1].width = m.ask;
+    if (Number.isFinite(m.askHeight)) sizes[1].height = m.askHeight;
+    renderers.forEach(render => render());
+  }
+  restore(window.openai?.widgetState);
+  window.addEventListener("openai:set_globals",e => restore(e.detail?.globals?.widgetState));
+})();
+</script>

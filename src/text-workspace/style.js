@@ -5,7 +5,7 @@
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     .workspace {
-      color: var(--fg); text-align: left;
+      position: relative; color: var(--fg); text-align: left;
       font: 13px/1.5 var(--ui-font);
       letter-spacing: normal; text-transform: none; direction: ltr;
     }
@@ -31,13 +31,14 @@
     .trigger:hover { background: var(--button-hover); }
     .spark { font-size: 18px; line-height: 1; }
     .panel {
-      width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
-      max-height: calc(100dvh - 24px); overflow: auto;
+      display: flex; flex-direction: column; overflow: auto;
       background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
       box-shadow: var(--panel-shadow);
       animation: appear 180ms cubic-bezier(.2,.8,.2,1) both;
     }
+    .panel > :not(.thread) { flex-shrink: 0; }
     .head { display: flex; align-items: center; gap: 4px; padding: 8px 12px; }
+    .head .toggle-width { margin-left: auto; }
     .head > button {
       display: inline-flex; flex: none; align-items: center; justify-content: center;
       height: 28px; padding: 0 8px; color: var(--muted); font-size: 11px; line-height: 1;
@@ -46,7 +47,9 @@
     .close svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
     .suggestions { display: flex; justify-content: flex-end; gap: 5px; flex-wrap: wrap; min-width: 0; margin-left: auto; }
     .suggestions button { border: 1px solid var(--line); border-radius: 6px; font-size: 11px; }
-    .thread { max-height: min(34vh, 280px); overflow: auto; overscroll-behavior: contain; padding: 0 12px; }
+    .thread { flex: 1 1 auto; min-height: 48px; max-height: min(34vh, 280px); overflow: auto; overscroll-behavior: contain; padding: 0 12px; }
+    .panel[data-sized] .thread { max-height: none; }
+    .panel[data-sized] .thread[hidden] ~ .composer { margin-top: auto; }
     .turn { padding: 2px 0 12px; }
     .question { margin: 0 0 10px 24px; padding: 8px 10px; border-radius: 9px 9px 3px 9px; background: var(--tint); white-space: pre-wrap; overflow-wrap: anywhere; }
     .answer { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }

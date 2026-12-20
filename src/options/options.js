@@ -10,7 +10,6 @@ import {
   setSettings,
 } from "../lib/settings.js";
 import { LANGUAGES } from "../lib/languages.js";
-import { DEFAULT_BATCH_PROMPT } from "../lib/prompt.js";
 import { ErrorCode, getVersion, listModels } from "../lib/llama.js";
 import { modelOptions } from "../lib/model-options.js";
 import { ensureHostPermission, parseServerUrl } from "../lib/host-permission.js";
@@ -35,7 +34,6 @@ function setupStatic() {
   for (const key of REASONING_KEYS) {
     $(key).replaceChildren(...REASONING_LEVELS.map((level) => new Option(labels[level], level)));
   }
-  $("systemPrompt").placeholder = DEFAULT_BATCH_PROMPT;
   $("llama-origin").textContent = chrome.runtime.getURL("").replace(/\/$/, "");
 }
 
@@ -50,7 +48,6 @@ function fill(s) {
   renderModels(s.model);
   $("targetLang").value = s.targetLang;
   for (const key of [...NUMBER_KEYS, ...REASONING_KEYS]) $(key).value = s[key];
-  $("systemPrompt").value = s.systemPrompt;
 }
 
 function readForm() {
@@ -59,7 +56,6 @@ function readForm() {
     llamaApiKey: $("llamaApiKey").value.trim(),
     model: $("model").value,
     targetLang: $("targetLang").value,
-    systemPrompt: $("systemPrompt").value.trim(),
   };
   for (const key of NUMBER_KEYS) {
     const raw = $(key).value.trim();

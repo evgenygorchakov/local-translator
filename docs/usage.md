@@ -11,8 +11,29 @@ sends and clears.
 
 ## Settings
 
-The popup saves changes to the model and **Show Ask** immediately. On the Settings
-page, press **Save** to apply your changes.
+The popup saves the model, **Show Ask** and **Translation instructions** as you edit them.
+On the Settings page, press **Save** to apply your changes.
+
+### Translation instructions
+
+Edit the text above **Translate page** to change the translation style. For example, add
+“Leave framework names in English.” You can write in your own language. The extension adds
+the target language, formatting rules and response format automatically.
+
+Your instructions apply across tabs to page translation and **Translate selection**.
+Summary, Ask, Text workspace and dubbing use their own instructions. Editing the field
+doesn't retranslate text already on the page.
+
+Choose **↺ Reset** to restore the default immediately, or clear the field and reopen
+the popup. An existing **Advanced** prompt appears in this field after an upgrade.
+
+### Window sizes
+
+Click **↔** to switch between compact and wide. Drag the left edge of the popup to
+choose a width. Its instructions field grows from three to eight lines, then scrolls.
+
+Drag the header of the **Summary / Ask** or **Show Ask** panel to move it. Drag any
+edge or corner to resize it. Each panel and the popup remember their own size.
 
 ### Connect to llama.cpp
 

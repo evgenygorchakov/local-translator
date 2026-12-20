@@ -74,9 +74,7 @@
     :host { all: initial; }
     .panel {
       box-sizing: border-box; display: flex; flex-direction: column;
-      width: min(380px, calc(100vw - ${2 * MARGIN}px));
-      max-height: calc(100vh - ${2 * MARGIN}px);
-      max-height: calc(100dvh - ${2 * MARGIN}px); overflow: auto;
+      overflow: auto;
       background: var(--bg); color: var(--fg);
       border: 1px solid var(--border); border-radius: 12px;
       box-shadow: var(--panel-shadow);
@@ -124,7 +122,8 @@
       padding: 10px 12px; overflow-wrap: anywhere; user-select: text;
     }
     .body p { margin: 0 0 8px; }
-    .body:has(.summary:empty + :empty) { display: none; }
+    .panel:not([data-sized]) .body:has(.summary:empty + :empty) { display: none; }
+    .panel[data-sized] .body { min-height: 48px; }
     .body h3 { margin: 12px 0 4px; font: inherit; font-weight: 600; }
     .body h3:first-child { margin-top: 0; }
     .body ul { margin: 0 0 8px; padding-left: 20px; }
@@ -1014,6 +1013,7 @@
     stopPort();
     stopAsk();
     stopCheck();
+    current.controls.dispose();
     current.host.remove();
     current = null;
   }
@@ -1022,8 +1022,9 @@
     const { host, shadow } = ns.shadowHost(
       "ot-summary-panel",
       `position:fixed!important;top:${MARGIN}px!important;right:${MARGIN}px!important;` +
-        "z-index:2147483647!important;display:block!important;margin:0!important;padding:0!important;",
-      STYLE,
+        "z-index:2147483647!important;display:block!important;margin:0!important;padding:0!important;" +
+        "width:max-content!important;height:auto!important;border:0!important;transform:none!important;",
+      STYLE + ns.windowStyle,
     );
 
     const panel = el("div", "panel");
@@ -1073,6 +1074,7 @@
     };
     panel.append(head, bar, body, foot, composers.ask.box, composers.chat.box);
     shadow.append(panel);
+    const controls = ns.windowControls({ key: "summarySize", host, panel, head, margin: MARGIN, minHeight: 340 });
     // Клавиши из панели на страницу не пускаем: пока пишут вопрос, срабатывали бы горячие
     // клавиши сайта. Esc закрывает панель — только когда фокус в ней: на странице Esc может быть
     // нужен ей самой.
@@ -1084,6 +1086,7 @@
     });
     return {
       host,
+      controls,
       panel,
       heading,
       stopBtn,

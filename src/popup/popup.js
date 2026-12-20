@@ -1,4 +1,6 @@
 import { getSettings, setSettings } from "../lib/settings.js";
+import { DEFAULT_INSTRUCTIONS } from "../lib/prompt.js";
+import "../shared/window-controls.js";
 import { ErrorCode, getVersion, listModels } from "../lib/llama.js";
 import { modelOptions } from "../lib/model-options.js";
 import { getPageState } from "../lib/tabs.js";
@@ -36,6 +38,41 @@ let tabId = null;
 let pageState = null; // ответ content script'а; null — ещё не внедрён или страница недоступна
 let activity = IDLE; // работа модели на всех вкладках и над выделенным, из background
 let acting = false; // идёт переключение, «Продолжить» или «Стоп»: кнопки не нажимаются
+
+const instructions = $("systemPrompt");
+let promptSaved = Promise.resolve();
+
+function fitInstructions() {
+  const scroll = instructions.scrollTop;
+  instructions.style.height = "auto";
+  instructions.style.height = `${instructions.scrollHeight + 2}px`;
+  instructions.scrollTop = scroll;
+}
+
+function saveInstructions() {
+  fitInstructions();
+  const value = instructions.value.trim();
+  // Отправляем сразу: popup может закрыться до срабатывания таймера.
+  promptSaved = setSettings({ systemPrompt: value === DEFAULT_INSTRUCTIONS ? "" : value });
+  const error = $("prompt-error");
+  error.hidden = true;
+  promptSaved.catch((err) => {
+    error.textContent = `Couldn't save translation instructions: ${err.message}`;
+    error.hidden = false;
+  });
+}
+
+instructions.addEventListener("input", saveInstructions);
+$("reset-prompt").addEventListener("click", () => {
+  instructions.value = DEFAULT_INSTRUCTIONS;
+  saveInstructions();
+  instructions.focus();
+});
+
+globalThis.__ollamaTranslator.windowControls({
+  key: "popupSize", panel: document.body, toggle: $("toggle-width"),
+  grip: $("resize-width"), onResize: fitInstructions,
+});
 
 async function renderContext() {
   const { llamaUrl, model } = settings;
@@ -256,8 +293,10 @@ async function askBackground(message) {
 }
 
 // Внедрение и переключение делает background — так же, как для хоткея и контекстного меню.
-const togglePage = () =>
-  act(() => askBackground({ type: "toggleTab", tabId }), "Couldn't translate this page");
+const togglePage = () => act(async () => {
+  if (!pageState?.active) await promptSaved;
+  return askBackground({ type: "toggleTab", tabId });
+}, "Couldn't translate this page");
 
 // На паузе content script уже внедрён — просим его продолжить напрямую.
 const resumePage = () =>
@@ -286,6 +325,9 @@ els.options.addEventListener("click", () => chrome.runtime.openOptionsPage());
 els.workspaceEnabled.checked = await isWorkspaceEnabled();
 els.workspaceEnabled.disabled = false;
 settings = await getSettings();
+instructions.value = settings.systemPrompt.trim() || DEFAULT_INSTRUCTIONS;
+instructions.disabled = $("reset-prompt").disabled = false;
+fitInstructions();
 [{ id: tabId }] = await chrome.tabs.query({ active: true, currentWindow: true });
 poll();
 await check();

@@ -79,7 +79,7 @@
 
   function place() {
     const state = current;
-    if (!state) return;
+    if (!state || state.controls.place()) return;
     const rects = state.range.getClientRects();
     const rect = rects[rects.length - 1] ?? state.range.getBoundingClientRect();
     const width = state.box.offsetWidth;
@@ -345,7 +345,7 @@
     const { host, shadow } = ns.shadowHost("ot-text-workspace",
       "position:fixed!important;z-index:2147483647!important;display:block!important;" +
       "margin:0!important;padding:0!important;width:max-content!important;height:auto!important;" +
-      "border:0!important;transform:none!important;", ns.textWorkspaceStyle);
+      "border:0!important;transform:none!important;", ns.textWorkspaceStyle + ns.windowStyle);
     const state = {
       ...selection, host, history: [], conn: null, busy: false, expanded: false,
       context: null, omitted: false, cut: false, historyNear: false,
@@ -431,6 +431,7 @@
     panel.append(head, thread, notice, form, foot);
     box.append(trigger, panel);
     shadow.append(box);
+    state.controls = ns.windowControls({ key: "textWorkspaceSize", host, panel, head, margin: MARGIN, minHeight: 180 });
     // Не даём обычным горячим клавишам/обработчикам сайта перехватывать ввод в панели.
     for (const event of ["keydown", "keyup", "keypress", "pointerdown", "pointerup", "click"]) {
       box.addEventListener(event, (e) => e.stopPropagation());
@@ -453,6 +454,7 @@
     clearTimeout(state.hoverTimer);
     state.conn?.close();
     state.resize.disconnect();
+    state.controls.dispose();
     const hadFocus = document.activeElement === state.host;
     state.host.remove();
     if (restoreFocus && hadFocus && state.previousFocus?.isConnected) {

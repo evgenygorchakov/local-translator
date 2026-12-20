@@ -65,6 +65,7 @@ function sanitize(values) {
   if ("llamaUrl" in next) next.llamaUrl = normalizeLlamaUrl(next.llamaUrl) || DEFAULTS.llamaUrl;
   if ("llamaApiKey" in next) next.llamaApiKey = typeof next.llamaApiKey === "string" ? next.llamaApiKey.trim() : "";
   if ("targetLang" in next && !isKnownLanguage(next.targetLang)) next.targetLang = DEFAULTS.targetLang;
+  if ("systemPrompt" in next && typeof next.systemPrompt !== "string") next.systemPrompt = "";
   return next;
 }
 
